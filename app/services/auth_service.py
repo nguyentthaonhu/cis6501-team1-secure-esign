@@ -25,10 +25,15 @@ def _hash_verification_code(code: str) -> str:
     ).hexdigest()
 
 
+def hash_magic_token(raw_token: str) -> str:
+    """Return the SHA-256 hex digest of a raw Magic Link token."""
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
 def generate_magic_token() -> tuple[str, str]:
     """Generate a URL-safe Magic Link token and its SHA-256 hex digest."""
     raw_token = secrets.token_urlsafe(32)
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    token_hash = hash_magic_token(raw_token)
     return raw_token, token_hash
 
 

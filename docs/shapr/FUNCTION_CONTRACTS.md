@@ -85,6 +85,7 @@
   - `utc_now() -> datetime` — Returns timezone-aware `datetime.now(timezone.utc)`.
 
 ### 3.2 Cryptography & Auth Service (`app/services/auth_service.py`) *(Implemented)*
+- `hash_magic_token(raw_token: str) -> str` — Returns the SHA-256 hex digest of a raw Magic Link token for deterministic DB lookup.
 - `generate_magic_token() -> tuple[str, str]` — Returns `(raw_token, sha256_hex_hash)`.
 - `generate_verification_code() -> tuple[str, str]` — Returns `(six_digit_code, hmac_sha256_hex_hash)` keyed with `APP_SECRET`.
 - `verify_code(submitted_code: str, stored_hash: str) -> bool` — Constant-time HMAC comparison via `hmac.compare_digest`.

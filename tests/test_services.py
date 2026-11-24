@@ -26,7 +26,19 @@ def test_generate_magic_token_format_hash_and_randomness(caplog):
         assert len(token_hash) == 64
         assert raw_token != token_hash
         assert token_hash == hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        assert token_hash == auth_service.hash_magic_token(raw_token)
         assert raw_token not in caplog.text
+
+
+def test_hash_magic_token_is_deterministic_sha256_hex():
+    raw_token = "sample-magic-link-token-value"
+    expected = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+    digest = auth_service.hash_magic_token(raw_token)
+
+    assert len(digest) == 64
+    assert digest == expected
+    assert digest == auth_service.hash_magic_token(raw_token)
 
 
 def test_generate_verification_code_format_hmac_and_randomness(monkeypatch, caplog):

@@ -1,6 +1,5 @@
 """Business logic for approver Magic Link validation, verification codes, and confirmation."""
 from datetime import datetime, timedelta
-import hashlib
 import os
 
 from sqlalchemy import select
@@ -22,13 +21,9 @@ class ApprovalStateError(Exception):
     """Raised when a token, verification code, or workflow stage is not eligible."""
 
 
-def _hash_magic_token(raw_token: str) -> str:
-    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-
-
 def _get_valid_auth_token(db: Session, raw_token: str) -> AuthToken:
     """Resolve and validate an active Magic Link token against DB state and UTC expiry."""
-    token_hash = _hash_magic_token(raw_token)
+    token_hash = auth_service.hash_magic_token(raw_token)
     stmt = (
         select(AuthToken)
         .options(

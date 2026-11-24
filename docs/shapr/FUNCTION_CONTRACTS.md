@@ -101,6 +101,11 @@
 - `get_workflow(db: Session, workflow_id: int) -> Workflow` — Returns workflow with ordered approvers or raises `WorkflowNotFoundError`.
 - `activate_workflow(db: Session, workflow_id: int) -> Workflow` — Locks `draft` workflow to `active`, transitions lowest `order_number` approver(s) to `pending`, stores SHA-256 `AuthToken` row(s) with `LINK_EXPIRY_MINUTES` UTC expiry, and dispatches `{BASE_URL}/approve?token=...` via `email_service.send_email`.
 
+### 3.6 Approval Service (`app/services/approval_service.py`) *(Implemented — Cycle 2 slice)*
+- `get_approval_context(db: Session, raw_token: str) -> AuthToken` — Validates Magic Link hash, unrevoked/unconsumed/unexpired (UTC) state, `active` workflow, and `pending` approver without mutating DB state.
+- `request_verification_code(db: Session, raw_token: str) -> datetime` — Validates link & attempt limit, stores HMAC-SHA256 `code_hash` + `code_expires_at` (`CODE_EXPIRY_MINUTES` UTC), emails 6-digit code via `email_service.send_email`, and returns `code_expires_at`.
+- `confirm_approval(db: Session, raw_token: str, submitted_code: str, typed_name: str) -> AuthToken` — Validates non-empty `typed_name`, active link, code expiry/attempts, and `auth_service.verify_code`; increments `failed_attempts` on mismatch; consumes token, marks approver `approved`, and completes workflow when all approvers are approved.
+
 ---
 
 ## 4. Non-Negotiable Contract Invariants

@@ -63,7 +63,7 @@
 ### 2.2 Workflow Coordinator API (`app/routes/workflows.py`)
 | Method | Route | Status | Responsibility |
 |---|---|---|---|
-| `POST` | `/api/workflows` | **Implemented** | Create `draft` workflow (`multipart/form-data`: `file` PDF + JSON `approvers` form field), store uploaded PDF locally (`uploads/`), persist ordered approvers as `waiting`. |
+| `POST` | `/api/workflows` | **Implemented** | Create `draft` workflow (`multipart/form-data`: `file` PDF + JSON `approvers` form field), store uploaded PDF locally (`storage/uploads/`), persist ordered approvers as `waiting`. |
 | `GET` | `/api/workflows` | **Implemented** | Return JSON list of workflows with summary counts and ordered approvers. |
 | `GET` | `/api/workflows/{workflow_id}` | **Implemented** | Return full workflow metadata and ordered approvers. |
 | `POST` | `/api/workflows/{workflow_id}/activate` | **Implemented** | Set workflow `status = "active"`, set lowest `order_number` approvers to `pending`, generate Magic Link(s), send via Mailpit. |
@@ -96,7 +96,7 @@
 - `append_approval_certificate(input_pdf_path: str, output_pdf_path: str, workflow_data: dict) -> str` — Decoupled from SQLAlchemy; generates a one-page Approval Certificate via ReportLab and appends it to the original PDF via PyMuPDF without modifying original pages. Returns `output_pdf_path`.
 
 ### 3.5 Workflow Service (`app/services/workflow_service.py`) *(Implemented)*
-- `create_workflow(db: Session, original_filename: str, pdf_bytes: bytes, approvers_data: list[ApproverSpec], upload_dir: Path | None = None) -> Workflow` — Validates `.pdf` extension + `%PDF-` header and approver list, stores PDF locally under `UPLOAD_DIR` (default `uploads/`), assigns sequential `WF-XXXX` reference, persists `draft` workflow and `waiting` approvers, and cleans up disk file on DB error.
+- `create_workflow(db: Session, original_filename: str, pdf_bytes: bytes, approvers_data: list[ApproverSpec], upload_dir: Path | None = None) -> Workflow` — Validates `.pdf` extension + `%PDF-` header and approver list, stores PDF locally under `UPLOAD_DIR` (default `storage/uploads/`), assigns sequential `WF-XXXX` reference, persists `draft` workflow and `waiting` approvers, and cleans up disk file on DB error.
 - `list_workflows(db: Session) -> list[Workflow]` — Returns workflows newest-first with eager-loaded ordered approvers.
 - `get_workflow(db: Session, workflow_id: int) -> Workflow` — Returns workflow with ordered approvers or raises `WorkflowNotFoundError`.
 - `activate_workflow(db: Session, workflow_id: int) -> Workflow` — Locks `draft` workflow to `active`, transitions lowest `order_number` approver(s) to `pending`, stores SHA-256 `AuthToken` row(s) with `LINK_EXPIRY_MINUTES` UTC expiry, and dispatches `{BASE_URL}/approve?token=...` via `email_service.send_email`.

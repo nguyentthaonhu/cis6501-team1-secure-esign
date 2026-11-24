@@ -38,7 +38,7 @@ def _resolve_upload_dir(upload_dir: Path | None = None) -> Path:
     """Return the local directory where uploaded PDFs are stored."""
     if upload_dir is not None:
         return upload_dir
-    return Path(os.getenv("UPLOAD_DIR", "uploads"))
+    return Path(os.getenv("UPLOAD_DIR", "storage/uploads"))
 
 
 def _validate_pdf_upload(original_filename: str, pdf_bytes: bytes) -> str:

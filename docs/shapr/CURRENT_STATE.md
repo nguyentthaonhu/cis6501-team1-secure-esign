@@ -1,13 +1,13 @@
 # CURRENT_STATE.md — Secure Sequential E-Approval Demonstrator
 
 ## Active Cycle
-- **Cycle:** Cycle 2 Complete (ready for Cycle 2 review/tag) → Next: Cycle 3 — Approver Authentication & Confirmation Flow
+- **Cycle:** Cycle 2 Complete (ready for `v0.2-vertical-slice` tag) → Next: Cycle 3 — Sequential/Parallel Progression & Security Edge Cases
 - **Date:** 2026-11-24
 
 ## Working Features
 - `GET /health` endpoint returning `{"status": "ok"}`.
 - Database models for `workflows`, `approvers`, and `auth_tokens` migrated to PostgreSQL via Alembic (`13dea98c5bb5` -> `0c562b1cc666`).
-- Environment template `.env.example` configured with DB URLs, Mailpit SMTP, `BASE_URL`, app secret, and expiry/attempt limits.
+- Environment template `.env.example` and local `.env` synced with DB URLs, Mailpit SMTP, `BASE_URL`, `APP_SECRET`, expiry/attempt limits, and `UPLOAD_DIR=storage/uploads`.
 - Local Mailpit (`v1.31.6`) verified for SMTP delivery (`localhost:1025`) and Web UI/API capture (`localhost:8025`).
 - Cryptographic service `app/services/auth_service.py` implementing `hash_magic_token`, `generate_magic_token`, `generate_verification_code`, and constant-time `verify_code` (zero secret logging/persistence).
 - Local SMTP email service `app/services/email_service.py` implementing `send_email` configured via `SMTP_HOST`, `SMTP_PORT`, and `MAIL_FROM`.
@@ -20,4 +20,4 @@
 - None currently identified.
 
 ## Next Bounded Task
-- **Cycle 2 Closeout / Cycle 3 Task 3.1:** Append Cycle 2 review to `docs/shapr/CYCLE_REVIEWS.md` and tag Cycle 2 baseline; then expand `app/services/approval_service.py` + `app/services/workflow_service.py` for multi-order sequential/parallel progression, replacement token/code revocation (`revoked_at`), 5-attempt lockout enforcement, and full security edge-case tests in `tests/test_approvals.py`.
+- **Cycle 3 / Task 3.1:** Expand `app/services/approval_service.py` and `app/services/workflow_service.py` to implement multi-order sequential and parallel stage progression, replacement token/code revocation (`revoked_at`), 5-attempt lockout enforcement, and comprehensive security edge-case tests in `tests/test_approvals.py` (after merging `sarik/cycle-2` to `main` and tagging `v0.2-vertical-slice`).

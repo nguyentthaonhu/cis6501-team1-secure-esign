@@ -58,21 +58,21 @@
 | `GET` | `/health` | **Implemented** | Returns `{"status": "ok"}`. |
 | `GET` | `/` | Planned | Coordinator dashboard (Jinja2): list workflows, create draft workflow (PDF + dynamic approvers), activate draft. |
 | `GET` | `/workflows/{workflow_id}` | Planned | Coordinator status page (Jinja2): per-order progress, timestamps, original PDF preview, finalized PDF download. |
-| `GET` | `/approve?token={raw_token}` | Planned | Approver review page (Jinja2): validates token/expiry/stage, displays PDF & confirmation form. **Never records approval.** |
+| `GET` | `/approve?token={raw_token}` | **Implemented (JSON slice)** | Approver review route (`app/routes/approvals.py`): validates token/expiry/stage, returns approval context (Jinja2 HTML view in Cycle 4). **Never records approval.** |
 
 ### 2.2 Workflow Coordinator API (`app/routes/workflows.py`)
 | Method | Route | Status | Responsibility |
 |---|---|---|---|
-| `POST` | `/api/workflows` | Planned | Create `draft` workflow, store uploaded PDF locally, persist ordered approvers as `waiting`. |
-| `GET` | `/api/workflows` | Planned | Return JSON list of workflows and summary statuses. |
-| `GET` | `/api/workflows/{workflow_id}` | Planned | Return full workflow metadata and ordered approvers. |
-| `POST` | `/api/workflows/{workflow_id}/activate` | Planned | Set workflow `status = "active"`, set lowest `order_number` approvers to `pending`, generate Magic Link(s), send via Mailpit. |
+| `POST` | `/api/workflows` | **Implemented** | Create `draft` workflow (`multipart/form-data`: `file` PDF + JSON `approvers` form field), store uploaded PDF locally (`uploads/`), persist ordered approvers as `waiting`. |
+| `GET` | `/api/workflows` | **Implemented** | Return JSON list of workflows with summary counts and ordered approvers. |
+| `GET` | `/api/workflows/{workflow_id}` | **Implemented** | Return full workflow metadata and ordered approvers. |
+| `POST` | `/api/workflows/{workflow_id}/activate` | **Implemented** | Set workflow `status = "active"`, set lowest `order_number` approvers to `pending`, generate Magic Link(s), send via Mailpit. |
 
 ### 2.3 Approver Authentication & Confirmation API (`app/routes/approvals.py`)
 | Method | Route | Status | Responsibility |
 |---|---|---|---|
-| `POST` | `/api/approve/request-code` | Planned | Validate active link, generate 6-digit code, store HMAC-SHA256 hash + expiry (`CODE_EXPIRY_MINUTES`), revoke prior code, email via Mailpit. |
-| `POST` | `/api/approve/confirm` | Planned | Atomically validate link, code, expiry, attempt limit (`< MAX_CODE_ATTEMPTS`), active stage (`status == "pending"`), and non-empty `typed_name`; consume token; record approval; advance sequence or finalize workflow + PDF certificate. |
+| `POST` | `/api/approve/request-code` | **Implemented (Cycle 2 slice)** | Validate active link, generate 6-digit code, store HMAC-SHA256 hash + expiry (`CODE_EXPIRY_MINUTES`), email via Mailpit (replacement revocation in Cycle 3). |
+| `POST` | `/api/approve/confirm` | **Implemented (Cycle 2 slice)** | Validate link, code, expiry, attempt limit (`< MAX_CODE_ATTEMPTS`), active stage (`status == "pending"`), and non-empty `typed_name`; consume token; record approval; complete single-approver workflow (multi-order progression & PDF certificate trigger in Cycles 3–4). |
 
 ---
 
@@ -84,16 +84,22 @@
 - `app/db/models.py`:
   - `utc_now() -> datetime` — Returns timezone-aware `datetime.now(timezone.utc)`.
 
-### 3.2 Cryptography & Auth Service (`app/services/auth_service.py`) *(Planned)*
+### 3.2 Cryptography & Auth Service (`app/services/auth_service.py`) *(Implemented)*
 - `generate_magic_token() -> tuple[str, str]` — Returns `(raw_token, sha256_hex_hash)`.
 - `generate_verification_code() -> tuple[str, str]` — Returns `(six_digit_code, hmac_sha256_hex_hash)` keyed with `APP_SECRET`.
 - `verify_code(submitted_code: str, stored_hash: str) -> bool` — Constant-time HMAC comparison via `hmac.compare_digest`.
 
-### 3.3 Local Email Service (`app/services/email_service.py`) *(Planned)*
+### 3.3 Local Email Service (`app/services/email_service.py`) *(Implemented)*
 - `send_email(to_email: str, subject: str, body: str) -> None` — Sends email via `smtplib.SMTP(SMTP_HOST, SMTP_PORT)` using `MAIL_FROM`. Isolated for `pytest` monkeypatching.
 
 ### 3.4 PDF Certificate Service (`app/services/pdf_service.py`) *(Planned)*
 - `append_approval_certificate(input_pdf_path: str, output_pdf_path: str, workflow_data: dict) -> str` — Decoupled from SQLAlchemy; generates a one-page Approval Certificate via ReportLab and appends it to the original PDF via PyMuPDF without modifying original pages. Returns `output_pdf_path`.
+
+### 3.5 Workflow Service (`app/services/workflow_service.py`) *(Implemented)*
+- `create_workflow(db: Session, original_filename: str, pdf_bytes: bytes, approvers_data: list[ApproverSpec], upload_dir: Path | None = None) -> Workflow` — Validates `.pdf` extension + `%PDF-` header and approver list, stores PDF locally under `UPLOAD_DIR` (default `uploads/`), assigns sequential `WF-XXXX` reference, persists `draft` workflow and `waiting` approvers, and cleans up disk file on DB error.
+- `list_workflows(db: Session) -> list[Workflow]` — Returns workflows newest-first with eager-loaded ordered approvers.
+- `get_workflow(db: Session, workflow_id: int) -> Workflow` — Returns workflow with ordered approvers or raises `WorkflowNotFoundError`.
+- `activate_workflow(db: Session, workflow_id: int) -> Workflow` — Locks `draft` workflow to `active`, transitions lowest `order_number` approver(s) to `pending`, stores SHA-256 `AuthToken` row(s) with `LINK_EXPIRY_MINUTES` UTC expiry, and dispatches `{BASE_URL}/approve?token=...` via `email_service.send_email`.
 
 ---
 

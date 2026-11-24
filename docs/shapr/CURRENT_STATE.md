@@ -1,7 +1,7 @@
 # CURRENT_STATE.md — Secure Sequential E-Approval Demonstrator
 
 ## Active Cycle
-- **Cycle:** Cycle 1 Complete (ready for `v0.1-baseline` tag) → Next: Cycle 2 — Coordinator Workflow API
+- **Cycle:** Cycle 2 Complete (ready for Cycle 2 review/tag) → Next: Cycle 3 — Approver Authentication & Confirmation Flow
 - **Date:** 2026-11-24
 
 ## Working Features
@@ -9,11 +9,14 @@
 - Database models for `workflows`, `approvers`, and `auth_tokens` migrated to PostgreSQL via Alembic (`13dea98c5bb5` -> `0c562b1cc666`).
 - Environment template `.env.example` configured with DB URLs, Mailpit SMTP, `BASE_URL`, app secret, and expiry/attempt limits.
 - Local Mailpit (`v1.31.6`) verified for SMTP delivery (`localhost:1025`) and Web UI/API capture (`localhost:8025`).
-- All SHAPR baseline records populated and Cycle 1 closed in `docs/shapr/`.
-- Isolated test database harness and FastAPI `client` fixture (overriding `get_db`) in `tests/conftest.py` running against `TEST_DATABASE_URL` (12/12 tests passing).
+- Cryptographic service `app/services/auth_service.py` implementing `generate_magic_token`, `generate_verification_code`, and constant-time `verify_code` (zero secret logging/persistence).
+- Local SMTP email service `app/services/email_service.py` implementing `send_email` configured via `SMTP_HOST`, `SMTP_PORT`, and `MAIL_FROM`.
+- Coordinator Workflow API (`app/routes/workflows.py`, `app/services/workflow_service.py`) implementing `POST /api/workflows`, `GET /api/workflows`, `GET /api/workflows/{workflow_id}`, and `POST /api/workflows/{workflow_id}/activate` with local PDF storage under gitignored `uploads/` (`UPLOAD_DIR` override), sequential `WF-XXXX` references, dynamic/parallel approvers, and hashed Magic Link dispatch.
+- Single-approver confirmation vertical slice (`app/routes/approvals.py`) implementing `GET /approve?token=...` (read-only context), `POST /api/approve/request-code`, and `POST /api/approve/confirm` (explicit confirmation, token consumption, single-approver completion; zero raw secret logging/storage).
+- Isolated test database harness and FastAPI `client` fixture in `tests/conftest.py` running against `TEST_DATABASE_URL` (29/29 tests passing).
 
 ## Known Defects / Blockers
-- None currently identified.
+- None currently identified. (Note: local `.env` should be synced with `.env.example` before live activation/Mailpit end-to-end runs.)
 
 ## Next Bounded Task
-- **Cycle 2 / Task 2.1:** Implement Coordinator Workflow API (`POST /api/workflows`, `GET /api/workflows`, `GET /api/workflows/{workflow_id}`) with local PDF upload storage, dynamic ordered approvers, and API tests in `tests/test_workflows.py` (after merging Cycle 1 to `main` and tagging `v0.1-baseline`).
+- **Cycle 2 Closeout / Cycle 3 Task 3.1:** Append Cycle 2 review to `docs/shapr/CYCLE_REVIEWS.md` and tag Cycle 2 baseline; then expand `app/routes/approvals.py` + `app/services/workflow_service.py` for multi-order sequential/parallel progression, replacement token/code revocation (`revoked_at`), 5-attempt lockout enforcement, and full security edge-case tests in `tests/test_approvals.py`.

@@ -1,0 +1,105 @@
+# FUNCTION_CONTRACTS.md — Secure Sequential E-Approval Demonstrator
+
+> **Purpose:** Authoritative reference for agreed database tables/columns, HTTP route contracts, and core service function signatures. Read at the start of every task. Update only when routes, DB columns, or function signatures change — and always obtain user approval before altering an existing contract.
+
+---
+
+## 1. Database Schema Contracts (`app/db/models.py`)
+
+### 1.1 `workflows` *(Implemented — Migrated)*
+| Column | SQLAlchemy Type | Constraints / Default |
+|---|---|---|
+| `id` | `Mapped[int]` | Primary Key |
+| `reference` | `Mapped[str]` (`String(20)`) | Unique (e.g., `WF-0001`) |
+| `original_filename` | `Mapped[str]` (`String(255)`) | Not null |
+| `pdf_path` | `Mapped[str]` (`String(500)`) | Not null |
+| `status` | `Mapped[str]` (`String(20)`) | Default `"draft"`; `CHECK status IN ('draft', 'active', 'completed', 'cancelled')` (`ck_workflow_status`) |
+| `created_at` | `Mapped[datetime]` (`DateTime(timezone=True)`) | Default `utc_now` |
+| `completed_at` | `Mapped[datetime \| None]` (`DateTime(timezone=True)`) | Nullable |
+
+- **Relationship:** `approvers: Mapped[list["Approver"]]` (`order_by="Approver.order_number"`, `cascade="all, delete-orphan"`).
+
+### 1.2 `approvers` *(Implemented — Migrated)*
+| Column | SQLAlchemy Type | Constraints / Default |
+|---|---|---|
+| `id` | `Mapped[int]` | Primary Key |
+| `workflow_id` | `Mapped[int]` | `ForeignKey("workflows.id", ondelete="CASCADE")` |
+| `order_number` | `Mapped[int]` | `CHECK order_number >= 1` (`ck_approver_order_positive`); shared values permitted for parallel approval |
+| `name` | `Mapped[str]` (`String(120)`) | Not null |
+| `role` | `Mapped[str]` (`String(120)`) | Not null |
+| `email` | `Mapped[str]` (`String(254)`) | `UNIQUE (workflow_id, email)` (`uq_approver_email_per_workflow`) |
+| `status` | `Mapped[str]` (`String(20)`) | Default `"waiting"`; `CHECK status IN ('waiting', 'pending', 'approved')` (`ck_approver_status`) |
+| `typed_name` | `Mapped[str \| None]` (`String(120)`) | Nullable |
+| `confirmed_at` | `Mapped[datetime \| None]` (`DateTime(timezone=True)`) | Nullable |
+
+- **Relationships:** `workflow: Mapped[Workflow]`; *(Planned)* `auth_tokens: Mapped[list["AuthToken"]]` (`cascade="all, delete-orphan"`).
+
+### 1.3 `auth_tokens` *(Planned — Spec 01)*
+| Column | SQLAlchemy Type | Constraints / Default |
+|---|---|---|
+| `id` | `Mapped[int]` | Primary Key (audit event/transaction ID) |
+| `approver_id` | `Mapped[int]` | `ForeignKey("approvers.id", ondelete="CASCADE")` |
+| `link_token_hash` | `Mapped[str]` (`String(64)`) | Indexed; SHA-256 hex digest of raw Magic Link token |
+| `code_hash` | `Mapped[str \| None]` (`String(64)`) | Nullable; HMAC-SHA256 hex digest of 6-digit code |
+| `link_expires_at` | `Mapped[datetime]` (`DateTime(timezone=True)`) | Not null; UTC expiry for Magic Link |
+| `code_expires_at` | `Mapped[datetime \| None]` (`DateTime(timezone=True)`) | Nullable; UTC expiry for 6-digit code |
+| `failed_attempts` | `Mapped[int]` | Default `0` (locks at `MAX_CODE_ATTEMPTS`, default `5`) |
+| `revoked_at` | `Mapped[datetime \| None]` (`DateTime(timezone=True)`) | Nullable; set when superseded by replacement link/code |
+| `consumed_at` | `Mapped[datetime \| None]` (`DateTime(timezone=True)`) | Nullable; set upon explicit approval confirmation |
+| `created_at` | `Mapped[datetime]` (`DateTime(timezone=True)`) | Default `utc_now` |
+
+---
+
+## 2. HTTP Route Contracts
+
+### 2.1 System & UI Routes
+| Method | Route | Status | Responsibility |
+|---|---|---|---|
+| `GET` | `/health` | **Implemented** | Returns `{"status": "ok"}`. |
+| `GET` | `/` | Planned | Coordinator dashboard (Jinja2): list workflows, create draft workflow (PDF + dynamic approvers), activate draft. |
+| `GET` | `/workflows/{workflow_id}` | Planned | Coordinator status page (Jinja2): per-order progress, timestamps, original PDF preview, finalized PDF download. |
+| `GET` | `/approve?token={raw_token}` | Planned | Approver review page (Jinja2): validates token/expiry/stage, displays PDF & confirmation form. **Never records approval.** |
+
+### 2.2 Workflow Coordinator API (`app/routes/workflows.py`)
+| Method | Route | Status | Responsibility |
+|---|---|---|---|
+| `POST` | `/api/workflows` | Planned | Create `draft` workflow, store uploaded PDF locally, persist ordered approvers as `waiting`. |
+| `GET` | `/api/workflows` | Planned | Return JSON list of workflows and summary statuses. |
+| `GET` | `/api/workflows/{workflow_id}` | Planned | Return full workflow metadata and ordered approvers. |
+| `POST` | `/api/workflows/{workflow_id}/activate` | Planned | Set workflow `status = "active"`, set lowest `order_number` approvers to `pending`, generate Magic Link(s), send via Mailpit. |
+
+### 2.3 Approver Authentication & Confirmation API (`app/routes/approvals.py`)
+| Method | Route | Status | Responsibility |
+|---|---|---|---|
+| `POST` | `/api/approve/request-code` | Planned | Validate active link, generate 6-digit code, store HMAC-SHA256 hash + expiry (`CODE_EXPIRY_MINUTES`), revoke prior code, email via Mailpit. |
+| `POST` | `/api/approve/confirm` | Planned | Atomically validate link, code, expiry, attempt limit (`< MAX_CODE_ATTEMPTS`), active stage (`status == "pending"`), and non-empty `typed_name`; consume token; record approval; advance sequence or finalize workflow + PDF certificate. |
+
+---
+
+## 3. Core Service & Utility Function Signatures
+
+### 3.1 Database & Time Helpers *(Implemented)*
+- `app/db/database.py`:
+  - `get_db()` (yields `Session`) — FastAPI dependency yielding a SQLAlchemy `Session` and closing it in `finally`.
+- `app/db/models.py`:
+  - `utc_now() -> datetime` — Returns timezone-aware `datetime.now(timezone.utc)`.
+
+### 3.2 Cryptography & Auth Service (`app/services/auth_service.py`) *(Planned)*
+- `generate_magic_token() -> tuple[str, str]` — Returns `(raw_token, sha256_hex_hash)`.
+- `generate_verification_code() -> tuple[str, str]` — Returns `(six_digit_code, hmac_sha256_hex_hash)` keyed with `APP_SECRET`.
+- `verify_code(submitted_code: str, stored_hash: str) -> bool` — Constant-time HMAC comparison via `hmac.compare_digest`.
+
+### 3.3 Local Email Service (`app/services/email_service.py`) *(Planned)*
+- `send_email(to_email: str, subject: str, body: str) -> None` — Sends email via `smtplib.SMTP(SMTP_HOST, SMTP_PORT)` using `MAIL_FROM`. Isolated for `pytest` monkeypatching.
+
+### 3.4 PDF Certificate Service (`app/services/pdf_service.py`) *(Planned)*
+- `append_approval_certificate(input_pdf_path: str, output_pdf_path: str, workflow_data: dict) -> str` — Decoupled from SQLAlchemy; generates a one-page Approval Certificate via ReportLab and appends it to the original PDF via PyMuPDF without modifying original pages. Returns `output_pdf_path`.
+
+---
+
+## 4. Non-Negotiable Contract Invariants
+1. **No Signature Images:** Never collect, accept, or store handwritten signature images anywhere in APIs, DB, filesystem, or PDFs.
+2. **Zero Secret Leakage:** Raw Magic Link tokens and 6-digit verification codes must never be stored in PostgreSQL, written to logs, or rendered on the Approval Certificate PDF.
+3. **Explicit Confirmation Only:** Opening a Magic Link, requesting a code, or validating a code alone must never transition an approver to `approved`.
+4. **Timezone Safety:** All timestamps stored and compared must be timezone-aware UTC (`utc_now()`).
+5. **Approval Certificate Fields:** Must contain document details, approver details, confirmation details, standard approval method statement, audit IDs (`auth_tokens.id` / `approvers.id`), and privacy statement (`"No handwritten-signature image was collected or stored"`).

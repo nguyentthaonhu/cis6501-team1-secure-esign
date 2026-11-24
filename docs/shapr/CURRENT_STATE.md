@@ -8,6 +8,7 @@
 - `GET /health` endpoint returning `{"status": "ok"}`.
 - Database models for `workflows` and `approvers` migrated to PostgreSQL via Alembic.
 - Environment template `.env.example` configured with DB URLs, Mailpit SMTP, app secret, and rate/expiry limits.
+- Contract baseline documented in `docs/shapr/FUNCTION_CONTRACTS.md`.
 - Isolated test database harness in `tests/conftest.py` running against `TEST_DATABASE_URL`.
 
 ## Known Defects / Blockers

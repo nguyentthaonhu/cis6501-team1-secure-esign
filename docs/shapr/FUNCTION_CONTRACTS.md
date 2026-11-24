@@ -32,9 +32,9 @@
 | `typed_name` | `Mapped[str \| None]` (`String(120)`) | Nullable |
 | `confirmed_at` | `Mapped[datetime \| None]` (`DateTime(timezone=True)`) | Nullable |
 
-- **Relationships:** `workflow: Mapped[Workflow]`; *(Planned)* `auth_tokens: Mapped[list["AuthToken"]]` (`cascade="all, delete-orphan"`).
+- **Relationships:** `workflow: Mapped[Workflow]`; `auth_tokens: Mapped[list["AuthToken"]]` (`cascade="all, delete-orphan"`).
 
-### 1.3 `auth_tokens` *(Planned — Spec 01)*
+### 1.3 `auth_tokens` *(Implemented — Migrated)*
 | Column | SQLAlchemy Type | Constraints / Default |
 |---|---|---|
 | `id` | `Mapped[int]` | Primary Key (audit event/transaction ID) |

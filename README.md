@@ -67,6 +67,22 @@ alembic upgrade head
 pytest -v
 ```
 
+## Git workflow (branches and Pull Requests)
+
+To keep working code safe and avoid overwriting each other's changes, all development follows a branch + Pull Request (PR) workflow:
+
+1. **`main` is the clean, always-working branch**
+   - Do not commit or push directly to `main`.
+2. **Work on your own branch**
+   - Before starting any task, pull the latest `main` (`git checkout main && git pull`), then create or switch to your branch using the format `<your_name>/cycle-<n>` (for example, `sarik/cycle-3`).
+   - Make small, logical commits on your branch and push your branch to GitHub.
+3. **Open a Pull Request (PR) into `main`**
+   - When your task is complete and tests pass (`pytest -v`), open a PR on GitHub targeting `main`.
+   - Include a brief summary of what changed and confirm that `pytest -v` passes.
+4. **Quick review and merge**
+   - At least one other teammate reviews the PR, approves it, and merges it into `main`.
+   - Once merged, everyone pulls the latest `main` so all branches stay in sync.
+
 ## Project structure
 
 | Folder | Contents |

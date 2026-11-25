@@ -58,7 +58,7 @@
 | `GET` | `/health` | **Implemented** | Returns `{"status": "ok"}`. |
 | `GET` | `/` | Planned | Coordinator dashboard (Jinja2): list workflows, create draft workflow (PDF + dynamic approvers), activate draft. |
 | `GET` | `/workflows/{workflow_id}` | Planned | Coordinator status page (Jinja2): per-order progress, timestamps, original PDF preview, finalized PDF download. |
-| `GET` | `/approve?token={raw_token}` | **Implemented (JSON slice)** | Approver review route (`app/routes/approvals.py`): validates token/expiry/stage, returns approval context (Jinja2 HTML view in Cycle 4). **Never records approval.** |
+| `GET` | `/approve?token={raw_token}` | **Implemented (JSON slice)** | Approver review route (`app/routes/approvals.py`): validates token/expiry/stage/lockout (`404` unknown, `400` invalid/revoked/consumed/expired/inactive, `429` locked out), returns approval context (Jinja2 HTML view in Cycle 4). **Never records approval.** |
 
 ### 2.2 Workflow Coordinator API (`app/routes/workflows.py`)
 | Method | Route | Status | Responsibility |
@@ -71,8 +71,8 @@
 ### 2.3 Approver Authentication & Confirmation API (`app/routes/approvals.py`)
 | Method | Route | Status | Responsibility |
 |---|---|---|---|
-| `POST` | `/api/approve/request-code` | **Implemented** | Validate active link, generate 6-digit code, store HMAC-SHA256 hash + expiry (`CODE_EXPIRY_MINUTES`) replacing any prior code while preserving `failed_attempts`, email via Mailpit. |
-| `POST` | `/api/approve/confirm` | **Implemented (Cycle 3 progression)** | Validate link, code, expiry, attempt limit (`< MAX_CODE_ATTEMPTS`), active stage (`status == "pending"`), and non-empty `typed_name`; consume token; record approval; advance to next waiting `order_number` once all parallel peers confirm, or complete workflow when all approvers are approved (PDF certificate trigger in Cycle 4). |
+| `POST` | `/api/approve/request-code` | **Implemented** | Validate active link (`404` unknown, `400` invalid/revoked/consumed/expired/inactive, `429` locked out), generate 6-digit code, store HMAC-SHA256 hash + expiry (`CODE_EXPIRY_MINUTES`) replacing any prior code in place while preserving cumulative `failed_attempts`, email via Mailpit. |
+| `POST` | `/api/approve/confirm` | **Implemented** | Validate link, code, expiry, attempt limit (`< MAX_CODE_ATTEMPTS`; `429` once locked), active stage (`status == "pending"`), and non-empty `typed_name` (`422` if blank); persist `failed_attempts += 1` on mismatch (`400`); consume token; record approval; advance to next waiting `order_number` once all parallel peers confirm, or complete workflow when all approvers are approved (PDF certificate trigger in Cycle 4). |
 
 ---
 
@@ -104,10 +104,11 @@
 - `issue_magic_link(db: Session, workflow: Workflow, approver: Approver) -> AuthToken` — Validates `active` workflow and `pending` approver, revokes prior active tokens (`revoked_at = utc_now()`), creates a fresh hashed `AuthToken`, dispatches `{BASE_URL}/approve?token=...` via `email_service.send_email`, and commits atomically.
 - `activate_workflow(db: Session, workflow_id: int) -> Workflow` — Locks `draft` workflow to `active`, delegates lowest `order_number` approver(s) to `prepare_stage_magic_links`, and dispatches Magic Link emails atomically.
 
-### 3.6 Approval Service (`app/services/approval_service.py`) *(Implemented — Cycle 3 Task 3.1)*
-- `get_approval_context(db: Session, raw_token: str) -> AuthToken` — Validates Magic Link hash, unrevoked/unconsumed/unexpired (UTC) state, `active` workflow, and `pending` approver without mutating DB state.
-- `request_verification_code(db: Session, raw_token: str) -> datetime` — Validates link & attempt limit, stores HMAC-SHA256 `code_hash` + `code_expires_at` (`CODE_EXPIRY_MINUTES` UTC), emails 6-digit code via `email_service.send_email`, and returns `code_expires_at`.
-- `confirm_approval(db: Session, raw_token: str, submitted_code: str, typed_name: str) -> AuthToken` — Validates non-empty `typed_name`, active link, code expiry/attempts, and `auth_service.verify_code`; increments `failed_attempts` on mismatch; consumes token, marks approver `approved`, atomically unlocks and emails the next waiting `order_number` once all parallel peers confirm, or completes the workflow when all approvers are approved.
+### 3.6 Approval Service (`app/services/approval_service.py`) *(Implemented)*
+- Exceptions: `ApprovalNotFoundError` (`404`), `ApprovalValidationError` (`422`), `ApprovalStateError` (`400`), `ApprovalLockedError` (`429`).
+- `get_approval_context(db: Session, raw_token: str) -> AuthToken` — Validates Magic Link hash, unrevoked/unconsumed/unexpired (UTC) state, `active` workflow, `pending` approver, and `failed_attempts < MAX_CODE_ATTEMPTS` without mutating DB state.
+- `request_verification_code(db: Session, raw_token: str) -> datetime` — Validates link & attempt limit, overwrites HMAC-SHA256 `code_hash` + `code_expires_at` (`CODE_EXPIRY_MINUTES` UTC) in place while preserving cumulative `failed_attempts`, emails 6-digit code via `email_service.send_email`, and returns `code_expires_at`.
+- `confirm_approval(db: Session, raw_token: str, submitted_code: str, typed_name: str) -> AuthToken` — Validates non-empty `typed_name`, active unlocked link, code expiry, and `auth_service.verify_code`; commits `failed_attempts += 1` on mismatch; consumes token, marks approver `approved`, atomically unlocks and emails the next waiting `order_number` once all parallel peers confirm, or completes the workflow when all approvers are approved.
 
 ---
 

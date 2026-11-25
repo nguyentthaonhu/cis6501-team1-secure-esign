@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.models import Approver, AuthToken, Workflow, utc_now
-from app.services import auth_service, email_service
+from app.services import auth_service, email_service, workflow_service
 
 
 class ApprovalNotFoundError(Exception):
@@ -130,15 +130,45 @@ def confirm_approval(
 
     approver = auth_token.approver
     workflow = approver.workflow
+    outgoing_emails: list[tuple[str, str, str]] = []
 
-    auth_token.consumed_at = now
-    approver.status = "approved"
-    approver.typed_name = cleaned_name
-    approver.confirmed_at = now
+    try:
+        auth_token.consumed_at = now
+        approver.status = "approved"
+        approver.typed_name = cleaned_name
+        approver.confirmed_at = now
 
-    if all(item.status == "approved" for item in workflow.approvers):
-        workflow.status = "completed"
-        workflow.completed_at = now
+        current_stage_approvers = [
+            item
+            for item in workflow.approvers
+            if item.order_number == approver.order_number
+        ]
+        if all(item.status == "approved" for item in current_stage_approvers):
+            later_waiting = [
+                item
+                for item in workflow.approvers
+                if item.order_number > approver.order_number and item.status == "waiting"
+            ]
+            if later_waiting:
+                next_order = min(item.order_number for item in later_waiting)
+                next_stage_approvers = [
+                    item for item in later_waiting if item.order_number == next_order
+                ]
+                outgoing_emails = workflow_service.prepare_stage_magic_links(
+                    db, workflow, next_stage_approvers
+                )
+            elif all(item.status == "approved" for item in workflow.approvers):
+                workflow.status = "completed"
+                workflow.completed_at = now
 
-    db.commit()
+        db.flush()
+
+        for to_email, subject, body in outgoing_emails:
+            email_service.send_email(to_email=to_email, subject=subject, body=body)
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
     return auth_token

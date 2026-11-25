@@ -71,8 +71,8 @@
 ### 2.3 Approver Authentication & Confirmation API (`app/routes/approvals.py`)
 | Method | Route | Status | Responsibility |
 |---|---|---|---|
-| `POST` | `/api/approve/request-code` | **Implemented (Cycle 2 slice)** | Validate active link, generate 6-digit code, store HMAC-SHA256 hash + expiry (`CODE_EXPIRY_MINUTES`), email via Mailpit (replacement revocation in Cycle 3). |
-| `POST` | `/api/approve/confirm` | **Implemented (Cycle 2 slice)** | Validate link, code, expiry, attempt limit (`< MAX_CODE_ATTEMPTS`), active stage (`status == "pending"`), and non-empty `typed_name`; consume token; record approval; complete single-approver workflow (multi-order progression & PDF certificate trigger in Cycles 3–4). |
+| `POST` | `/api/approve/request-code` | **Implemented** | Validate active link, generate 6-digit code, store HMAC-SHA256 hash + expiry (`CODE_EXPIRY_MINUTES`) replacing any prior code while preserving `failed_attempts`, email via Mailpit. |
+| `POST` | `/api/approve/confirm` | **Implemented (Cycle 3 progression)** | Validate link, code, expiry, attempt limit (`< MAX_CODE_ATTEMPTS`), active stage (`status == "pending"`), and non-empty `typed_name`; consume token; record approval; advance to next waiting `order_number` once all parallel peers confirm, or complete workflow when all approvers are approved (PDF certificate trigger in Cycle 4). |
 
 ---
 
@@ -100,12 +100,14 @@
 - `create_workflow(db: Session, original_filename: str, pdf_bytes: bytes, approvers_data: list[ApproverSpec], upload_dir: Path | None = None) -> Workflow` — Validates `.pdf` extension + `%PDF-` header and approver list, stores PDF locally under `UPLOAD_DIR` (default `storage/uploads/`), assigns sequential `WF-XXXX` reference, persists `draft` workflow and `waiting` approvers, and cleans up disk file on DB error.
 - `list_workflows(db: Session) -> list[Workflow]` — Returns workflows newest-first with eager-loaded ordered approvers.
 - `get_workflow(db: Session, workflow_id: int) -> Workflow` — Returns workflow with ordered approvers or raises `WorkflowNotFoundError`.
-- `activate_workflow(db: Session, workflow_id: int) -> Workflow` — Locks `draft` workflow to `active`, transitions lowest `order_number` approver(s) to `pending`, stores SHA-256 `AuthToken` row(s) with `LINK_EXPIRY_MINUTES` UTC expiry, and dispatches `{BASE_URL}/approve?token=...` via `email_service.send_email`.
+- `prepare_stage_magic_links(db: Session, workflow: Workflow, approvers: list[Approver]) -> list[tuple[str, str, str]]` — Transitions stage approver(s) to `pending`, revokes any prior unconsumed/unrevoked tokens, stages fresh SHA-256 `AuthToken` rows with `LINK_EXPIRY_MINUTES` UTC expiry, and returns `(to_email, subject, body)` payloads for atomic dispatch.
+- `issue_magic_link(db: Session, workflow: Workflow, approver: Approver) -> AuthToken` — Validates `active` workflow and `pending` approver, revokes prior active tokens (`revoked_at = utc_now()`), creates a fresh hashed `AuthToken`, dispatches `{BASE_URL}/approve?token=...` via `email_service.send_email`, and commits atomically.
+- `activate_workflow(db: Session, workflow_id: int) -> Workflow` — Locks `draft` workflow to `active`, delegates lowest `order_number` approver(s) to `prepare_stage_magic_links`, and dispatches Magic Link emails atomically.
 
-### 3.6 Approval Service (`app/services/approval_service.py`) *(Implemented — Cycle 2 slice)*
+### 3.6 Approval Service (`app/services/approval_service.py`) *(Implemented — Cycle 3 Task 3.1)*
 - `get_approval_context(db: Session, raw_token: str) -> AuthToken` — Validates Magic Link hash, unrevoked/unconsumed/unexpired (UTC) state, `active` workflow, and `pending` approver without mutating DB state.
 - `request_verification_code(db: Session, raw_token: str) -> datetime` — Validates link & attempt limit, stores HMAC-SHA256 `code_hash` + `code_expires_at` (`CODE_EXPIRY_MINUTES` UTC), emails 6-digit code via `email_service.send_email`, and returns `code_expires_at`.
-- `confirm_approval(db: Session, raw_token: str, submitted_code: str, typed_name: str) -> AuthToken` — Validates non-empty `typed_name`, active link, code expiry/attempts, and `auth_service.verify_code`; increments `failed_attempts` on mismatch; consumes token, marks approver `approved`, and completes workflow when all approvers are approved.
+- `confirm_approval(db: Session, raw_token: str, submitted_code: str, typed_name: str) -> AuthToken` — Validates non-empty `typed_name`, active link, code expiry/attempts, and `auth_service.verify_code`; increments `failed_attempts` on mismatch; consumes token, marks approver `approved`, atomically unlocks and emails the next waiting `order_number` once all parallel peers confirm, or completes the workflow when all approvers are approved.
 
 ---
 

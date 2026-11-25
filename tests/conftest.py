@@ -3,11 +3,13 @@ import os
 
 import pytest
 from dotenv import load_dotenv
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db import models  # noqa: F401  (loads the table definitions)
-from app.db.database import Base
+from app.db.database import Base, get_db
+from app.main import app
 
 load_dotenv()
 
@@ -33,3 +35,17 @@ def db_session(test_engine):
     session.close()
     transaction.rollback()
     connection.close()
+
+
+@pytest.fixture()
+def client(db_session):
+    """FastAPI test client backed by the isolated per-test database session."""
+    def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()

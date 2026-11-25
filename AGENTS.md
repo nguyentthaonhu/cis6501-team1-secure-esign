@@ -10,6 +10,7 @@ Local feasibility prototype (CIS6501, Team 1). Not a production or legally certi
 - **Privacy & Security:** Never collect/store signature images. Never store or log raw Magic Link tokens or 6-digit codes. Use fictional data only.
 - **Contracts:** Preserve existing table/column/route names (e.g., `approvers.order_number`, `workflows.reference`). Propose contract changes *before* editing.
 - **Specs:** Do NOT read files in `docs/specs/` unless explicitly told to for the current task.
+- **Git & PRs:** Follow the branch + PR workflow in `README.md` (`<your_name>/cycle-<n>`). Never commit, push, or offer to merge directly into `main`—instead, notify the user when the branch is ready to open a Pull Request.
 
 ## Workflow Loop
 1. **Start:** Read `docs/shapr/CURRENT_STATE.md` and `docs/shapr/FUNCTION_CONTRACTS.md`. Restate the task, affected files, and acceptance criteria.

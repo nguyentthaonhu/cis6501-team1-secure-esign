@@ -1,12 +1,16 @@
 """Business logic for approver Magic Link validation, verification codes, and confirmation."""
 from datetime import datetime, timedelta
+import logging
 import os
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.models import Approver, AuthToken, Workflow, utc_now
-from app.services import auth_service, email_service, workflow_service
+from app.services import auth_service, email_service, pdf_service, workflow_service
+
+logger = logging.getLogger(__name__)
 
 
 class ApprovalNotFoundError(Exception):
@@ -102,6 +106,57 @@ def request_verification_code(db: Session, raw_token: str) -> datetime:
     return code_expires_at
 
 
+def finalized_pdf_path(workflow: Workflow) -> Path:
+    """Return the conventional location of a workflow's certified PDF."""
+    directory = Path(os.getenv("FINALIZED_DIR", "storage/finalized"))
+    return directory / f"{workflow.reference}_approved.pdf"
+
+
+def build_certificate_data(workflow: Workflow) -> dict:
+    """Convert ORM objects into the plain dict the PDF service expects."""
+    approvals: list[dict] = []
+    for approver in sorted(workflow.approvers, key=lambda item: (item.order_number, item.id)):
+        consumed = sorted(
+            (token for token in approver.auth_tokens if token.consumed_at is not None),
+            key=lambda token: token.consumed_at,
+        )
+        approvals.append(
+            {
+                "order_number": approver.order_number,
+                "name": approver.name,
+                "role": approver.role,
+                "email": approver.email,
+                "typed_name": approver.typed_name,
+                "confirmed_at": approver.confirmed_at,
+                "status": approver.status,
+                "approver_id": approver.id,
+                "auth_token_id": consumed[-1].id if consumed else None,
+            }
+        )
+
+    return {
+        "reference": workflow.reference,
+        "original_filename": workflow.original_filename,
+        "status": workflow.status,
+        "completed_at": workflow.completed_at,
+        "approvals": approvals,
+    }
+
+
+def generate_certificate(workflow: Workflow) -> Path:
+    """Write the certified PDF for a completed workflow, reusing the file if it exists."""
+    destination = finalized_pdf_path(workflow)
+    if destination.is_file():
+        return destination
+
+    pdf_service.append_approval_certificate(
+        input_pdf_path=workflow.pdf_path,
+        output_pdf_path=str(destination),
+        workflow_data=build_certificate_data(workflow),
+    )
+    return destination
+
+
 def confirm_approval(
     db: Session,
     raw_token: str,
@@ -172,5 +227,15 @@ def confirm_approval(
     except Exception:
         db.rollback()
         raise
+
+    if workflow.status == "completed":
+        try:
+            generate_certificate(workflow)
+        except Exception:
+            logger.exception(
+                "Approval Certificate generation failed for workflow %s. "
+                "The approval itself was recorded and the PDF is rebuilt on download.",
+                workflow.reference,
+            )
 
     return auth_token

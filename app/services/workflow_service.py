@@ -170,6 +170,92 @@ def get_workflow(db: Session, workflow_id: int) -> Workflow:
     return workflow
 
 
+def _prepare_magic_link(
+    db: Session,
+    workflow: Workflow,
+    approver: Approver,
+) -> tuple[AuthToken, tuple[str, str, str]]:
+    """Revoke prior active tokens for an approver, stage a new hashed AuthToken, and build email."""
+    now = utc_now()
+    active_tokens = db.scalars(
+        select(AuthToken).where(
+            AuthToken.approver_id == approver.id,
+            AuthToken.consumed_at.is_(None),
+            AuthToken.revoked_at.is_(None),
+        )
+    ).all()
+    for prior_token in active_tokens:
+        prior_token.revoked_at = now
+
+    link_expiry_minutes = int(os.getenv("LINK_EXPIRY_MINUTES", "1440"))
+    base_url = os.getenv("BASE_URL", "http://localhost:8000").rstrip("/")
+    expires_at = now + timedelta(minutes=link_expiry_minutes)
+
+    raw_token, token_hash = auth_service.generate_magic_token()
+    auth_token = AuthToken(
+        approver_id=approver.id,
+        link_token_hash=token_hash,
+        link_expires_at=expires_at,
+    )
+    db.add(auth_token)
+
+    magic_link = f"{base_url}/approve?token={raw_token}"
+    subject = f"Approval Requested: {workflow.reference} ({workflow.original_filename})"
+    body = (
+        f"Hello {approver.name},\n\n"
+        f"You have been requested to review and approve document "
+        f"'{workflow.original_filename}' (Reference: {workflow.reference}) "
+        f"as {approver.role}.\n\n"
+        f"Open your secure review link below:\n"
+        f"{magic_link}\n\n"
+        f"This link expires in {link_expiry_minutes} minutes. "
+        f"Opening the link will not record your approval until you "
+        f"verify a 6-digit code and explicitly confirm."
+    )
+    return auth_token, (approver.email, subject, body)
+
+
+def prepare_stage_magic_links(
+    db: Session,
+    workflow: Workflow,
+    approvers: list[Approver],
+) -> list[tuple[str, str, str]]:
+    """Transition stage approvers to pending, stage hashed tokens, and return emails to send."""
+    outgoing_emails: list[tuple[str, str, str]] = []
+    for approver in sorted(approvers, key=lambda item: item.id):
+        approver.status = "pending"
+        _, email_payload = _prepare_magic_link(db, workflow, approver)
+        outgoing_emails.append(email_payload)
+    return outgoing_emails
+
+
+def issue_magic_link(
+    db: Session,
+    workflow: Workflow,
+    approver: Approver,
+) -> AuthToken:
+    """Revoke prior active Magic Links for a pending approver and dispatch a fresh replacement."""
+    if workflow.status != "active":
+        raise WorkflowStateError(
+            f"Cannot issue Magic Link for workflow {workflow.reference} in status '{workflow.status}'."
+        )
+    if approver.workflow_id != workflow.id or approver.status != "pending":
+        raise WorkflowStateError(
+            "Magic Links can only be issued for a pending approver in this workflow."
+        )
+
+    try:
+        auth_token, (to_email, subject, body) = _prepare_magic_link(db, workflow, approver)
+        db.flush()
+        email_service.send_email(to_email=to_email, subject=subject, body=body)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return auth_token
+
+
 def activate_workflow(db: Session, workflow_id: int) -> Workflow:
     """Activate a draft workflow, set stage-1 approvers to pending, and send Magic Links."""
     workflow = get_workflow(db, workflow_id)
@@ -186,42 +272,9 @@ def activate_workflow(db: Session, workflow_id: int) -> Workflow:
         approver for approver in workflow.approvers if approver.order_number == min_order
     ]
 
-    link_expiry_minutes = int(os.getenv("LINK_EXPIRY_MINUTES", "1440"))
-    base_url = os.getenv("BASE_URL", "http://localhost:8000").rstrip("/")
-    expires_at = utc_now() + timedelta(minutes=link_expiry_minutes)
-
-    outgoing_emails: list[tuple[str, str, str]] = []
-
     try:
         workflow.status = "active"
-
-        for approver in stage_one_approvers:
-            approver.status = "pending"
-            raw_token, token_hash = auth_service.generate_magic_token()
-
-            db.add(
-                AuthToken(
-                    approver_id=approver.id,
-                    link_token_hash=token_hash,
-                    link_expires_at=expires_at,
-                )
-            )
-
-            magic_link = f"{base_url}/approve?token={raw_token}"
-            subject = f"Approval Requested: {workflow.reference} ({workflow.original_filename})"
-            body = (
-                f"Hello {approver.name},\n\n"
-                f"You have been requested to review and approve document "
-                f"'{workflow.original_filename}' (Reference: {workflow.reference}) "
-                f"as {approver.role}.\n\n"
-                f"Open your secure review link below:\n"
-                f"{magic_link}\n\n"
-                f"This link expires in {link_expiry_minutes} minutes. "
-                f"Opening the link will not record your approval until you "
-                f"verify a 6-digit code and explicitly confirm."
-            )
-            outgoing_emails.append((approver.email, subject, body))
-
+        outgoing_emails = prepare_stage_magic_links(db, workflow, stage_one_approvers)
         db.flush()
 
         for to_email, subject, body in outgoing_emails:

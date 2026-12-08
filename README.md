@@ -42,21 +42,99 @@ alembic upgrade head
 
 ## Run the application
 
+You can start the application either with the helper script (recommended) or with manual commands.
+
+### Option 1: Using `scripts/start.sh` (recommended)
+
+```bash
+./scripts/start.sh
+```
+
+`scripts/start.sh` activates `.venv`, runs database migrations (`alembic upgrade head`), starts Mailpit in the background if it is not already running (and stops it on exit), and launches Uvicorn with `--reload`.
+
+Any extra arguments are forwarded directly to `uvicorn`:
+
+```bash
+# Example: run on a different port or bind to all interfaces
+./scripts/start.sh --port 8001
+./scripts/start.sh --host 0.0.0.0 --port 8000
+```
+
+### Option 2: Manual commands
+
+If you want to start only the FastAPI web app manually:
+
 ```bash
 source .venv/bin/activate
 uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000/health (expected `{"status":"ok"}`) and http://localhost:8000/docs for the API documentation.
+*(Note: When running manually, ensure `alembic upgrade head` has been applied and run `mailpit` in a separate terminal so Magic Link and 6-digit verification emails can be delivered.)*
+
+### Local URLs
+
+- **Web App (Coordinator Dashboard):** http://localhost:8000/
+- **API Docs (Swagger):** http://localhost:8000/docs
+- **Health Check:** http://localhost:8000/health (expected `{"status":"ok"}`)
+- **Mailpit Web Inbox:** http://localhost:8025 (SMTP on `localhost:1025`)
 
 ## Run the tests
+
+You can run the test suite either with the helper script or with manual commands.
+
+### Option 1: Using `scripts/test.sh` (recommended)
+
+```bash
+./scripts/test.sh
+```
+
+`scripts/test.sh` activates `.venv` and runs `pytest -v`. Any extra arguments are forwarded directly to `pytest`:
+
+```bash
+# Examples: run a single test file, filter by keyword, or stop on first failure
+./scripts/test.sh tests/test_security.py
+./scripts/test.sh -k "lockout"
+./scripts/test.sh -x
+```
+
+### Option 2: Manual commands
 
 ```bash
 source .venv/bin/activate
 pytest -v
 ```
 
-Tests use the separate `esign_test_db` database and never change `esign_db`.
+Tests use the separate `esign_test_db` database (`TEST_DATABASE_URL`) and never change `esign_db`.
+
+## Reset local database and storage
+
+To wipe local development data and return to a clean state before a fresh demo:
+
+```bash
+./scripts/reset.sh
+```
+
+By default, `scripts/reset.sh` prompts for confirmation (`[y/N]`) and then:
+1. Drops and recreates the `public` schema in `esign_db` (`DATABASE_URL`), deleting all workflows, approvers, and tokens.
+2. Re-applies all Alembic migrations (`alembic upgrade head`).
+3. Deletes locally uploaded and generated PDFs under `storage/` (`storage/uploads/`, `storage/finalized/`, `storage/generated/`).
+
+*(Note: `esign_test_db` is never modified by `scripts/reset.sh`.)*
+
+### Optional parameters for `scripts/reset.sh`
+
+| Flag | Description |
+|---|---|
+| `--recreate-db` | Drop and recreate the entire `esign_db` PostgreSQL database via `sudo -u postgres` instead of only resetting the `public` schema (prompts for `sudo` if needed). |
+| `-y`, `--yes` | Skip the interactive `[y/N]` confirmation prompt. |
+| `-h`, `--help` | Show script usage and available options. |
+
+```bash
+# Examples
+./scripts/reset.sh -y
+./scripts/reset.sh --recreate-db
+./scripts/reset.sh --recreate-db -y
+```
 
 ## After pulling new code
 

@@ -68,12 +68,15 @@
 | `GET` | `/api/workflows` | **Implemented** | Return JSON list of workflows with summary counts and ordered approvers. |
 | `GET` | `/api/workflows/{workflow_id}` | **Implemented** | Return full workflow metadata and ordered approvers. |
 | `POST` | `/api/workflows/{workflow_id}/activate` | **Implemented** | Set workflow `status = "active"`, set lowest `order_number` approvers to `pending`, generate Magic Link(s), send via Mailpit. |
+| `GET` | `/api/workflows/{workflow_id}/pdf` | **Implemented** | Serve the original uploaded PDF inline (`application/pdf`, `Content-Disposition: inline`) for preview (`404` if workflow or file missing). |
+| `GET` | `/api/workflows/{workflow_id}/pdf/certified` | **Implemented** | Serve the certified PDF as an attachment (`{reference}_approved.pdf`), building it on demand if missing (`409` until `status == "completed"`, `404` if workflow or source PDF missing). |
 
 ### 2.3 Approver Authentication & Confirmation API (`app/routes/approvals.py`)
 | Method | Route | Status | Responsibility |
 |---|---|---|---|
 | `POST` | `/api/approve/request-code` | **Implemented** | Validate active link (`404` unknown, `400` invalid/revoked/consumed/expired/inactive, `429` locked out), generate 6-digit code, store HMAC-SHA256 hash + expiry (`CODE_EXPIRY_MINUTES`) replacing any prior code in place while preserving cumulative `failed_attempts`, email via Mailpit. |
-| `POST` | `/api/approve/confirm` | **Implemented** | Validate link, code, expiry, attempt limit (`< MAX_CODE_ATTEMPTS`; `429` once locked), active stage (`status == "pending"`), and non-empty `typed_name` (`422` if blank); persist `failed_attempts += 1` on mismatch (`400`); consume token; record approval; advance to next waiting `order_number` once all parallel peers confirm, or complete workflow when all approvers are approved (PDF certificate trigger in Cycle 4). |
+| `POST` | `/api/approve/confirm` | **Implemented** | Validate link, code, expiry, attempt limit (`< MAX_CODE_ATTEMPTS`; `429` once locked), active stage (`status == "pending"`), and non-empty `typed_name` (`422` if blank); persist `failed_attempts += 1` on mismatch (`400`); consume token; record approval; advance to next waiting `order_number` once all parallel peers confirm, or complete workflow and trigger `generate_certificate(workflow)` when all approvers are approved. |
+| `GET` | `/api/approve/pdf?token={raw_token}` | **Implemented** | Validate active Magic Link (`404` unknown or PDF missing on disk, `400` invalid/revoked/consumed/expired/inactive, `429` locked out) and serve the original PDF inline (`application/pdf`) for review. **Never records approval.** |
 
 ---
 
@@ -94,8 +97,9 @@
 ### 3.3 Local Email Service (`app/services/email_service.py`) *(Implemented)*
 - `send_email(to_email: str, subject: str, body: str) -> None` — Sends email via `smtplib.SMTP(SMTP_HOST, SMTP_PORT)` using `MAIL_FROM`. Isolated for `pytest` monkeypatching.
 
-### 3.4 PDF Certificate Service (`app/services/pdf_service.py`) *(Planned)*
-- `append_approval_certificate(input_pdf_path: str, output_pdf_path: str, workflow_data: dict) -> str` — Decoupled from SQLAlchemy; generates a one-page Approval Certificate via ReportLab and appends it to the original PDF via PyMuPDF without modifying original pages. Returns `output_pdf_path`.
+### 3.4 PDF Certificate Service (`app/services/pdf_service.py`) *(Implemented — Cycle 4 WP5)*
+- `build_certificate_pdf(workflow_data: dict) -> bytes` — Builds and returns raw bytes of a one-page A4 Approval Certificate PDF via ReportLab from plain workflow data (scales typography automatically to fit one page; decoupled from SQLAlchemy).
+- `append_approval_certificate(input_pdf_path: str, output_pdf_path: str, workflow_data: dict) -> str` — Decoupled from SQLAlchemy; generates the one-page Approval Certificate via `build_certificate_pdf` and appends it to a copy of the original PDF via PyMuPDF (`import pymupdf`) without modifying original pages. Returns `output_pdf_path`.
 
 ### 3.5 Workflow Service (`app/services/workflow_service.py`) *(Implemented)*
 - `create_workflow(db: Session, original_filename: str, pdf_bytes: bytes, approvers_data: list[ApproverSpec], upload_dir: Path | None = None) -> Workflow` — Validates `.pdf` extension + `%PDF-` header and approver list, stores PDF locally under `UPLOAD_DIR` (default `storage/uploads/`), assigns sequential `WF-XXXX` reference, persists `draft` workflow and `waiting` approvers, and cleans up disk file on DB error.
@@ -109,7 +113,10 @@
 - Exceptions: `ApprovalNotFoundError` (`404`), `ApprovalValidationError` (`422`), `ApprovalStateError` (`400`), `ApprovalLockedError` (`429`).
 - `get_approval_context(db: Session, raw_token: str) -> AuthToken` — Validates Magic Link hash, unrevoked/unconsumed/unexpired (UTC) state, `active` workflow, `pending` approver, and `failed_attempts < MAX_CODE_ATTEMPTS` without mutating DB state.
 - `request_verification_code(db: Session, raw_token: str) -> datetime` — Validates link & attempt limit, overwrites HMAC-SHA256 `code_hash` + `code_expires_at` (`CODE_EXPIRY_MINUTES` UTC) in place while preserving cumulative `failed_attempts`, emails 6-digit code via `email_service.send_email`, and returns `code_expires_at`.
-- `confirm_approval(db: Session, raw_token: str, submitted_code: str, typed_name: str) -> AuthToken` — Validates non-empty `typed_name`, active unlocked link, code expiry, and `auth_service.verify_code`; commits `failed_attempts += 1` on mismatch; consumes token, marks approver `approved`, atomically unlocks and emails the next waiting `order_number` once all parallel peers confirm, or completes the workflow when all approvers are approved.
+- `finalized_pdf_path(workflow: Workflow) -> Path` — Returns `{FINALIZED_DIR}/{workflow.reference}_approved.pdf` (default `storage/finalized/`).
+- `build_certificate_data(workflow: Workflow) -> dict` — Converts ORM `Workflow`, ordered `Approver` rows, and consumed `AuthToken` audit IDs into the plain dict expected by `pdf_service`.
+- `generate_certificate(workflow: Workflow) -> Path` — Generates and writes the certified PDF via `pdf_service.append_approval_certificate` if not already on disk, returning its `Path`.
+- `confirm_approval(db: Session, raw_token: str, submitted_code: str, typed_name: str) -> AuthToken` — Validates non-empty `typed_name`, active unlocked link, code expiry, and `auth_service.verify_code`; commits `failed_attempts += 1` on mismatch; consumes token, marks approver `approved`, atomically unlocks and emails the next waiting `order_number` once all parallel peers confirm, or completes the workflow and calls `generate_certificate(workflow)` when all approvers are approved.
 
 ### 3.7 Browser Pages & Templating (`app/templating.py`, `app/routes/pages.py`) *(Implemented — Cycle 4 WP6)*
 - `templating.templates` — shared `Jinja2Templates` (autoescape on) for `app/templates/`; `templating.STATIC_DIR` mounted at `/static`.

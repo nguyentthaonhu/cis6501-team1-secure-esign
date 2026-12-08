@@ -1,8 +1,10 @@
 """Thin HTTP routes for approver Magic Link review, code requests, and confirmation."""
 from datetime import datetime
 import os
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -259,4 +261,38 @@ def confirm_approval(
         approver_status=approver.status,
         typed_name=approver.typed_name,
         confirmed_at=approver.confirmed_at,
+    )
+
+
+@router.get("/api/approve/pdf", response_class=FileResponse)
+def get_approval_pdf(
+    token: str = Query(..., min_length=1),
+    db: Session = Depends(get_db),
+):
+    """Serve the document under review to a valid Magic Link holder, without approving it."""
+    try:
+        auth_token = approval_service.get_approval_context(db, token)
+    except ApprovalNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ApprovalLockedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)
+        ) from exc
+    except ApprovalStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    workflow = auth_token.approver.workflow
+    source = Path(workflow.pdf_path)
+    if not source.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The uploaded PDF for this workflow is no longer on disk.",
+        )
+
+    return FileResponse(
+        path=source,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="{workflow.original_filename}"'
+        },
     )

@@ -1,14 +1,16 @@
-"""Coordinator API routes for creating, listing, inspecting, and activating workflows."""
+"""Coordinator API routes for creating, listing, inspecting, activating, and serving workflows."""
 from datetime import datetime
 import json
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.db.models import Workflow
-from app.services import workflow_service
+from app.services import approval_service, workflow_service
 from app.services.workflow_service import (
     ApproverSpec,
     WorkflowNotFoundError,
@@ -179,3 +181,72 @@ def activate_workflow_endpoint(
         ) from exc
 
     return _serialize_workflow(workflow)
+
+
+@router.get("/{workflow_id}/pdf", response_class=FileResponse)
+def get_workflow_pdf_endpoint(
+    workflow_id: int,
+    db: Session = Depends(get_db),
+):
+    """Serve the original uploaded PDF inline for preview."""
+    try:
+        workflow = workflow_service.get_workflow(db, workflow_id)
+    except WorkflowNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+    source = Path(workflow.pdf_path)
+    if not source.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The uploaded PDF for this workflow is no longer on disk.",
+        )
+
+    return FileResponse(
+        path=source,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="{workflow.original_filename}"'
+        },
+    )
+
+
+@router.get("/{workflow_id}/pdf/certified", response_class=FileResponse)
+def get_certified_pdf_endpoint(
+    workflow_id: int,
+    db: Session = Depends(get_db),
+):
+    """Serve the certified PDF, building it on demand when the file is missing."""
+    try:
+        workflow = workflow_service.get_workflow(db, workflow_id)
+    except WorkflowNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+    if workflow.status != "completed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The Approval Certificate is available only once every approver has confirmed.",
+        )
+
+    try:
+        finalized = approval_service.generate_certificate(workflow)
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The uploaded PDF for this workflow is no longer on disk.",
+        ) from exc
+
+    return FileResponse(
+        path=finalized,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{workflow.reference}_approved.pdf"'
+            )
+        },
+    )

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+
+{% block title %}{{ workflow.reference }} status{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+
+{% block content %}
+<div id="status-page" data-workflow-id="{{ workflow.id }}">
+  <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Dashboard</a> / {{ workflow.reference }}</nav>
+
+  <section class="page-head">
+    <div>
+      <div class="eyebrow">
+        <span class="wf-id">{{ workflow.reference }}</span>
+        <span class="badge badge--{{ workflow.status }}" id="wf-status">{{ workflow.status | capitalize }}</span>
+      </div>
+      <h1>{{ workflow.original_filename }}</h1>
+      <p class="meta" style="margin-top: 6px;">
+        <span>{{ icon("clock") }}Created {{ workflow.created_at | utc }}</span>
+        <span id="wf-completed" {% if not workflow.completed_at %}hidden{% endif %}>{{ icon("check") }}Completed <span id="wf-completed-at">{{ workflow.completed_at | utc }}</span></span>
+        <span id="wf-locked" {% if workflow.status == "draft" %}hidden{% endif %}>{{ icon("lock") }}Approval order locked</span>
+      </p>
+    </div>
+    <div class="actions">
+      <button class="btn btn-dark" type="button" id="activate-btn" {% if workflow.status != "draft" %}hidden{% endif %}>
+        {{ icon("send") }}Activate workflow
+      </button>
+      <a class="btn" href="/api/workflows/{{ workflow.id }}/pdf" target="_blank" rel="noopener">{{ icon("external") }}Open original PDF</a>
+      <a class="btn btn-primary" id="download-btn" href="/api/workflows/{{ workflow.id }}/pdf/certified"
+         {% if workflow.status != "completed" %}aria-disabled="true" tabindex="-1"{% endif %}
+         title="Original PDF with the Approval Certificate page appended">
+        {{ icon("download") }}Download certified PDF
+      </a>
+    </div>
+  </section>
+
+  <div id="page-notice" hidden></div>
+
+  <section class="card" aria-labelledby="progress-title">
+    <div class="progress-summary">
+      <h2 id="progress-title">Approval progress</h2>
+      <span class="muted small" id="last-updated"></span>
+    </div>
+    <p class="muted small" id="progress-desc">Loading…</p>
+    <div class="progress-summary" style="margin-top: 12px;">
+      <strong id="progress-text"></strong>
+    </div>
+    <div class="bar" role="progressbar" aria-label="Approvers confirmed" aria-valuemin="0" aria-valuemax="100" id="progress-bar">
+      <span id="progress-fill" style="width: 0%"></span>
+    </div>
+    <ol class="stepper" id="stepper" aria-label="Approval orders"></ol>
+  </section>
+
+  <div class="status-layout" style="margin-top: 20px;">
+    <section class="card" aria-labelledby="stages-title">
+      <div class="card__head" style="margin-bottom: 0;">
+        <h2 id="stages-title">Stages and approvers</h2>
+        <button class="btn btn-sm" type="button" id="refresh-btn">{{ icon("refresh") }}Refresh</button>
+      </div>
+      <div id="stages"></div>
+
+      <dl class="detail-list" style="margin-top: 18px;">
+        <div><dt>Workflow ID</dt><dd class="mono">{{ workflow.reference }}</dd></div>
+        <div><dt>Approval method</dt><dd>Magic Link + six-digit email code + typed name</dd></div>
+        <div><dt>Signature images</dt><dd>None collected or stored</dd></div>
+      </dl>
+    </section>
+
+    <section class="card" aria-labelledby="preview-title">
+      <div class="doc-head">
+        <span class="doc-icon">{{ icon("file") }}</span>
+        <div>
+          <h2 id="preview-title" title="{{ workflow.original_filename }}">{{ workflow.original_filename }}</h2>
+          <span class="muted small">Original document preview (pages are never modified)</span>
+        </div>
+      </div>
+      <iframe class="pdf-frame" id="pdf-frame" title="PDF preview of {{ workflow.original_filename }}" hidden></iframe>
+      <div class="pdf-fallback" id="pdf-fallback">
+        <div>{{ icon("file") }}<p id="pdf-fallback-text">Loading preview…</p></div>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/workflow_status.js"></script>
+{% endblock %}

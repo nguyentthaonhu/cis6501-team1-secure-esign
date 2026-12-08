@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<section class="card message-card is-{{ tone or 'info' }}" role="alert">
+  <div class="state-icon">
+    {% if tone == "error" %}{{ icon("alert") }}{% elif tone == "success" %}{{ icon("check") }}{% else %}{{ icon("clock") }}{% endif %}
+  </div>
+  <h1>{{ title }}</h1>
+  <p class="muted">{{ text }}</p>
+  {% if reason %}<p class="reason">Reason from the server: {{ reason }}</p>{% endif %}
+  {% if show_dashboard_link %}
+    <p style="margin-top: 20px;"><a class="btn" href="/">Back to dashboard</a></p>
+  {% endif %}
+</section>
+{% endblock %}

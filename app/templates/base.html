@@ -1,0 +1,53 @@
+{%- from "_macros.html" import icon -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  {%- if approver_view %}
+  {# Approver pages carry the Magic Link token in the address bar: never send it on as a Referer. #}
+  <meta name="referrer" content="no-referrer">
+  {%- endif %}
+  <title>{% block title %}Secure e-Approval{% endblock %} · Secure e-Approval</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body data-mailpit-url="{{ mailpit_url }}">
+  <header class="topbar">
+    {% if approver_view %}
+      <div class="brand">
+        <span class="brand__mark">{{ icon("shield") }}</span>
+        <span><span class="accent">Secure</span> e-Approval</span>
+      </div>
+      <div class="topbar__right">
+        <span class="secure-note">{{ icon("lock") }}<span>Personal approval link · do not forward</span></span>
+      </div>
+    {% else %}
+      <a class="brand" href="/">
+        <span class="brand__mark">{{ icon("shield") }}</span>
+        <span class="brand__text"><span class="accent">Secure</span> e-Approval</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="/" class="{{ 'is-active' if active_nav == 'dashboard' }}">Dashboard</a>
+        <a href="{{ mailpit_url }}" target="_blank" rel="noopener">Mailpit inbox {{ icon("external") }}</a>
+        <a href="/docs" target="_blank" rel="noopener">API docs {{ icon("external") }}</a>
+      </nav>
+      <div class="topbar__right">
+        <span class="env-pill">Local demonstrator · fictional data</span>
+      </div>
+    {% endif %}
+  </header>
+
+  <main class="content {% block content_class %}{% endblock %}">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    {{ icon("shield") }} Feasibility demonstrator — not a production or legally certified e-signature system.
+    No handwritten-signature image is collected or stored.
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/static/js/common.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

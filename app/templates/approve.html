@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+
+{% block title %}Approve {{ workflow.reference }}{% endblock %}
+{% block content_class %}content--wide{% endblock %}
+
+{% block content %}
+{# NOTE: the raw Magic Link token is never written into this page. approve.js reads it from the address bar. #}
+<div id="approval-view"
+     data-code-minutes="{{ code_expiry_minutes }}"
+     data-attempts-remaining="{{ attempts_remaining }}"
+     data-max-attempts="{{ max_attempts }}">
+
+  <section class="page-head">
+    <div>
+      <div class="eyebrow">
+        <span class="wf-id">{{ workflow.reference }}</span>
+        <span class="badge badge--pending">Awaiting your approval</span>
+      </div>
+      <h1>Review and confirm: {{ workflow.original_filename }}</h1>
+      <p class="meta" style="margin-top: 6px;">
+        <span>{{ icon("users") }}Approving as {{ approver.name }} ({{ approver.role }})</span>
+        <span>{{ icon("send") }}Stage {{ approver.order_number }} of {{ stage_count }}{% if parallel_peer_count %} · parallel with {{ parallel_peer_count }} other approver{{ "s" if parallel_peer_count > 1 }}{% endif %}</span>
+        <span>{{ icon("clock") }}Link expires {{ link_expires_at | utc }}</span>
+      </p>
+    </div>
+  </section>
+
+  <div class="two-pane">
+    <!-- Left: document preview -->
+    <section class="card" aria-labelledby="doc-title">
+      <div class="doc-head">
+        <span class="doc-icon">{{ icon("file") }}</span>
+        <div>
+          <h2 id="doc-title" title="{{ workflow.original_filename }}">{{ workflow.original_filename }}</h2>
+          <span class="muted small">Please read the whole document before confirming.</span>
+        </div>
+        <a class="btn btn-sm" id="open-pdf" href="#" target="_blank" rel="noopener" hidden>{{ icon("external") }}Open in new tab</a>
+      </div>
+      <iframe class="pdf-frame" id="pdf-frame" title="PDF preview of {{ workflow.original_filename }}" hidden></iframe>
+      <div class="pdf-fallback" id="pdf-fallback">
+        <div>{{ icon("file") }}<p id="pdf-fallback-text">Loading document…</p></div>
+      </div>
+    </section>
+
+    <!-- Right: two-step confirmation -->
+    <form class="card sticky" id="approval-form" novalidate aria-labelledby="form-title">
+      <h2 id="form-title">Confirm your approval</h2>
+      <p class="muted small" style="margin-top: 4px;">
+        Opening this page does <strong>not</strong> approve anything. Approval is recorded only when you select
+        <strong>Confirm approval</strong>.
+      </p>
+
+      <ol class="steps">
+        <li class="step" id="step-1">
+          <span class="num">1</span>
+          <div>
+            <strong>Request a verification code</strong>
+            <p class="muted small">We will email a 6-digit code to <strong>{{ approver.email }}</strong>. It is valid for {{ code_expiry_minutes }} minutes.</p>
+            <button class="btn" type="button" id="send-code">{{ icon("mail") }}Email me a code</button>
+            <div class="code-status" id="code-status" hidden>
+              <p><span id="code-msg">Code sent.</span> Expires in <strong id="timer">--:--</strong>.</p>
+              <p style="margin-top: 4px;"><button class="link-btn" type="button" id="resend">Send a new code</button></p>
+            </div>
+          </div>
+        </li>
+
+        <li class="step is-disabled" id="step-2">
+          <span class="num">2</span>
+          <div>
+            <strong>Enter the code and your full name</strong>
+
+            <div class="field" style="margin-top: 10px;">
+              <label for="code-input">Verification code</label>
+              <input type="text" id="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" disabled>
+            </div>
+
+            <div class="field">
+              <label for="name-input">Typed full name</label>
+              <input type="text" id="name-input" autocomplete="name" maxlength="120" placeholder="{{ approver.name }}" disabled>
+              <p class="hint">Your typed name is recorded in the audit trail as your confirmation.</p>
+            </div>
+
+            <p class="muted small" id="attempts-text"></p>
+            <p class="error-text" id="form-error" role="alert" hidden></p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="confirm-row">
+        <button class="btn btn-primary btn-block" type="submit" id="confirm-btn" disabled>{{ icon("check") }}Confirm approval</button>
+        <p class="privacy">{{ icon("shield") }}<span>No handwritten-signature image is collected or stored. The link and code each work once and expire automatically.</span></p>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Shown after a successful confirmation, or when the link stops working mid-way -->
+<section class="card message-card" id="result-view" hidden role="status">
+  <div class="state-icon" id="result-icon"></div>
+  <h1 id="result-title"></h1>
+  <p class="muted" id="result-text"></p>
+  <dl class="detail-list receipt" id="receipt" hidden></dl>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/approve.js"></script>
+{% endblock %}

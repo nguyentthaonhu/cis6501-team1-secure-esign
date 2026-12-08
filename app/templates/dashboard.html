@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+
+{% block title %}Coordinator dashboard{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>Approval workflows</h1>
+    <p class="muted">Upload a PDF, list the approvers in order, then activate the workflow to email the first Magic Link.</p>
+  </div>
+  <div class="actions">
+    <button class="btn btn-primary" type="button" id="toggle-create" aria-expanded="false" aria-controls="create-card">
+      {{ icon("plus") }}New workflow
+    </button>
+  </div>
+</section>
+
+<div id="page-notice" hidden></div>
+
+<!-- ============ Create a draft workflow ============ -->
+<section class="card" id="create-card" hidden aria-labelledby="create-title">
+  <div class="card__head">
+    <div>
+      <h2 id="create-title">New workflow</h2>
+      <p class="muted small">The workflow is saved as a <strong>draft</strong>. Nothing is emailed until you activate it.</p>
+    </div>
+    <button class="btn btn-sm" type="button" id="load-demo">{{ icon("users") }}Load demo approvers</button>
+  </div>
+
+  <form id="create-form" novalidate>
+    <div class="field">
+      <label for="pdf-input">Document (PDF)</label>
+      <div class="dropzone">
+        <span class="doc-icon">{{ icon("file") }}</span>
+        <div style="flex: 1; min-width: 0;">
+          <input type="file" id="pdf-input" name="file" accept="application/pdf,.pdf">
+          <p class="hint">Fictional demonstration documents only.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <span class="label">Approvers</span>
+      <p class="hint" style="margin: 0 0 8px;">
+        Approvers are emailed in order. Give two people the <strong>same order number</strong> to approve in parallel
+        (for example both supervisors at order 2): the next order starts only after both confirm.
+      </p>
+      <div class="table-wrap">
+        <table class="approver-table">
+          <thead>
+            <tr>
+              <th scope="col">Order</th>
+              <th scope="col">Full name</th>
+              <th scope="col">Role</th>
+              <th scope="col">Email</th>
+              <th scope="col"><span class="sr-only">Remove</span></th>
+            </tr>
+          </thead>
+          <tbody id="approver-rows"></tbody>
+        </table>
+      </div>
+      <button class="btn btn-sm" type="button" id="add-row" style="margin-top: 8px;">{{ icon("plus") }}Add approver</button>
+    </div>
+
+    <p class="error-text" id="create-error" role="alert" hidden></p>
+
+    <div class="form-footer">
+      <span class="muted small" id="order-summary"></span>
+      <div class="actions">
+        <button class="btn" type="button" id="cancel-create">Cancel</button>
+        <button class="btn btn-dark" type="submit" id="create-submit">{{ icon("check") }}Create draft</button>
+      </div>
+    </div>
+  </form>
+</section>
+
+<!-- ============ Workflow list ============ -->
+<section class="card" aria-labelledby="list-title">
+  <div class="card__head">
+    <div>
+      <h2 id="list-title">All workflows</h2>
+      <p class="muted small" id="list-updated">Loading…</p>
+    </div>
+    <div class="stat-row" id="stats"></div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="wf-table">
+      <thead>
+        <tr>
+          <th scope="col">Reference</th>
+          <th scope="col">Document</th>
+          <th scope="col">Status</th>
+          <th scope="col">Progress</th>
+          <th scope="col">Created</th>
+          <th scope="col"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody id="workflow-list">
+        <tr><td colspan="6" class="empty">Loading workflows…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Row template for one approver (cloned by dashboard.js) -->
+<template id="approver-row-template">
+  <tr>
+    <td class="col-order"><input type="number" min="1" step="1" class="in-order" aria-label="Order number" required></td>
+    <td class="col-name"><input type="text" maxlength="120" class="in-name" aria-label="Full name" placeholder="e.g. Dr Michael Chan" required></td>
+    <td class="col-role"><input type="text" maxlength="120" class="in-role" aria-label="Role" placeholder="e.g. Principal supervisor" required></td>
+    <td class="col-email"><input type="email" maxlength="254" class="in-email" aria-label="Email" placeholder="name@uni2sq.edu.au" required></td>
+    <td class="col-remove"><button class="btn btn-sm btn-icon remove-row" type="button" aria-label="Remove approver" title="Remove approver">{{ icon("x") }}</button></td>
+  </tr>
+</template>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/dashboard.js"></script>
+{% endblock %}

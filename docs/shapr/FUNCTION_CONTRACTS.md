@@ -56,9 +56,10 @@
 | Method | Route | Status | Responsibility |
 |---|---|---|---|
 | `GET` | `/health` | **Implemented** | Returns `{"status": "ok"}`. |
-| `GET` | `/` | Planned | Coordinator dashboard (Jinja2): list workflows, create draft workflow (PDF + dynamic approvers), activate draft. |
-| `GET` | `/workflows/{workflow_id}` | Planned | Coordinator status page (Jinja2): per-order progress, timestamps, original PDF preview, finalized PDF download. |
-| `GET` | `/approve?token={raw_token}` | **Implemented (JSON slice)** | Approver review route (`app/routes/approvals.py`): validates token/expiry/stage/lockout (`404` unknown, `400` invalid/revoked/consumed/expired/inactive, `429` locked out), returns approval context (Jinja2 HTML view in Cycle 4). **Never records approval.** |
+| `GET` | `/` | **Implemented** | Coordinator dashboard (`app/routes/pages.py`, `dashboard.html` + `static/js/dashboard.js`): list workflows, create draft workflow (PDF + dynamic approvers), activate draft — all via the `/api/workflows*` JSON API. |
+| `GET` | `/workflows/{workflow_id}` | **Implemented** | Coordinator status page (`app/routes/pages.py`, `workflow_status.html` + `static/js/workflow_status.js`): per-order progress incl. parallel approvers, UTC timestamps, original PDF preview, finalized PDF download. `404` HTML page for unknown IDs. |
+| `GET` | `/approve?token={raw_token}` | **Implemented (JSON + HTML)** | Approver review route (`app/routes/approvals.py`): validates token/expiry/stage/lockout (`404` unknown, `400` invalid/revoked/consumed/expired/inactive, `429` locked out). Content negotiation: `Accept: text/html` (browsers) renders `approve.html` or a friendly error page with the same status codes; any other `Accept` (API clients, `pytest`) returns the unchanged JSON approval context. Raw token never rendered into HTML. **Never records approval.** |
+| `GET` | `/static/*` | **Implemented** | Self-contained CSS, JS and SVG icons (`app/static/`), no external CDNs. |
 
 ### 2.2 Workflow Coordinator API (`app/routes/workflows.py`)
 | Method | Route | Status | Responsibility |
@@ -109,6 +110,13 @@
 - `get_approval_context(db: Session, raw_token: str) -> AuthToken` — Validates Magic Link hash, unrevoked/unconsumed/unexpired (UTC) state, `active` workflow, `pending` approver, and `failed_attempts < MAX_CODE_ATTEMPTS` without mutating DB state.
 - `request_verification_code(db: Session, raw_token: str) -> datetime` — Validates link & attempt limit, overwrites HMAC-SHA256 `code_hash` + `code_expires_at` (`CODE_EXPIRY_MINUTES` UTC) in place while preserving cumulative `failed_attempts`, emails 6-digit code via `email_service.send_email`, and returns `code_expires_at`.
 - `confirm_approval(db: Session, raw_token: str, submitted_code: str, typed_name: str) -> AuthToken` — Validates non-empty `typed_name`, active unlocked link, code expiry, and `auth_service.verify_code`; commits `failed_attempts += 1` on mismatch; consumes token, marks approver `approved`, atomically unlocks and emails the next waiting `order_number` once all parallel peers confirm, or completes the workflow when all approvers are approved.
+
+### 3.7 Browser Pages & Templating (`app/templating.py`, `app/routes/pages.py`) *(Implemented — Cycle 4 WP6)*
+- `templating.templates` — shared `Jinja2Templates` (autoescape on) for `app/templates/`; `templating.STATIC_DIR` mounted at `/static`.
+- `templating.format_utc(value: datetime | None) -> str` — Jinja filter `utc`, renders `08 Oct 2026, 00:42 UTC`.
+- `pages.dashboard_page(request: Request) -> HTMLResponse` — `GET /`.
+- `pages.workflow_status_page(workflow_id: int, request: Request, db: Session) -> HTMLResponse` — `GET /workflows/{workflow_id}`.
+- `approvals._wants_html(request: Request) -> bool` — `True` when `Accept` contains `text/html`.
 
 ---
 

@@ -1,8 +1,8 @@
 # CURRENT_STATE.md — Secure Sequential E-Approval Demonstrator
 
 ## Active Cycle
-- **Cycle:** Cycle 3 Complete (`sarik/cycle-3`, ready for `v0.3-progression-security` tag after PR merge) → Next: Cycle 4 — PDF Approval Certificate & Jinja2 UI
-- **Date:** 2026-11-25
+- **Cycle:** Cycle 4 complete — WP5 merged (PR #4); WP6 in review (PR #5, `nhu/cycle-4-ui`, main merged in, 58/58 tests passing)
+- **Date:** 2026-12-08
 
 ## Working Features
 - `GET /health` endpoint returning `{"status": "ok"}`.
@@ -16,9 +16,9 @@
 - Uvicorn access-log query-string redaction (`app/logging_config.py`, wired in `app/main.py`) masking `?token=` and `?code=` values as `[REDACTED]`.
 - Repeatable local helper scripts (`scripts/start.sh`, `scripts/test.sh`, `scripts/reset.sh`) for one-command migrations + Mailpit + Uvicorn startup, `pytest -v` execution, and clean local `esign_db` + `storage/` reset.
 - Isolated test database harness and FastAPI `client` fixture in `tests/conftest.py` running against `TEST_DATABASE_URL` (44/44 tests passing, including the full 5-order / 6-persona demo scenario in `tests/test_approvals.py` and dedicated security suite in `tests/test_security.py`).
+- **Browser UI (Work Package 6, `nhu/cycle-4-ui`):** Jinja2 pages + vanilla JS calling the existing JSON API — Coordinator Dashboard `GET /` (list, create draft with PDF upload and dynamic approver rows incl. parallel orders, "Load demo approvers", activate), Coordinator Status Page `GET /workflows/{workflow_id}` (stage-by-stage progress incl. parallel approvers, typed names, UTC timestamps, 5 s live refresh, PDF preview, certified PDF download), and Approver Confirmation Page `GET /approve?token=...` (served as HTML when `Accept: text/html`; JSON contract unchanged for API clients/tests) with Step 1 "Email me a code", Step 2 code + typed name, "Confirm approval", and friendly expired/used/replaced/not-your-turn/locked states. Raw tokens are never rendered into HTML (`Referrer-Policy: no-referrer`, `Cache-Control: no-store`). Shared code: `app/templating.py`, `app/routes/pages.py`, `app/templates/`, `app/static/`. Tests: `tests/test_pages.py` (51/51 suite passing on the branch).
 
 ## Known Defects / Blockers
 - None currently identified.
-
 ## Next Bounded Task
-- **Cycle 4 / Work Packages 5 & 6:** Implement `app/services/pdf_service.py` (`append_approval_certificate` via ReportLab + PyMuPDF using `import pymupdf`, decoupled from SQLAlchemy) and wire final-stage certificate generation + Jinja2 UI pages (`/`, `/workflows/{workflow_id}`, `/approve?token=...`).
+-- **Cycle 5 / Work Package 7:** After PR #5 is merged, record UAT evidence from the full 6-persona browser demo, update README for the browser UI, and build the release OVA.

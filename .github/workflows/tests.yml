@@ -47,4 +47,22 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run pytest
-        run: pytest -v
+        run: |
+          set -o pipefail
+          pytest -v | tee pytest_output.txt
+
+      - name: Generate the Work Package 7 evidence pack
+        if: always()
+        continue-on-error: true
+        run: |
+          python tools/generate_evidence.py
+          cp pytest_output.txt evidence/pytest_output.txt
+
+      - name: Upload the evidence pack
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-pack
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 30

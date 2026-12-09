@@ -5,3 +5,6 @@ __pycache__/
 .pytest_cache/
 .idea/
 storage/
+
+# Generated evidence pack (tools/generate_evidence.py)
+evidence/

@@ -11,7 +11,7 @@ All data in this VM is fictional. The demonstrator runs entirely on this VM (`lo
 | | |
 |---|---|
 | Ubuntu username | `team1` |
-| Ubuntu password | `CIS6501` |
+| Ubuntu password | `cis6501@` |
 | `sudo` password | same as the Ubuntu password |
 
 If Ubuntu asks to unlock the "login keyring", enter the same password.

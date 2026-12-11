@@ -194,5 +194,6 @@ code issued during the run and checks that none appears in the extracted text of
 
 ---
 
-**Outstanding before submission:** export the VirtualBox OVA from the completed VM and confirm
-it imports and runs on a clean machine.
+**Release check (completed 2026-12-11):** the VirtualBox OVA `CIS6501_Team1_EApproval.ova` was exported
+from the completed VM (`main` at `7f8b445`) and imported on a different machine, where `./scripts/start.sh`
+ran and `./scripts/test.sh` reported **58 passed**.

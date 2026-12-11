@@ -1,7 +1,7 @@
 # CURRENT_STATE.md — Secure Sequential E-Approval Demonstrator
 
 ## Active Cycle
-- **Cycle:** Cycle 4 complete — WP5 (PR #4, `31b0705`) and WP6 (PR #5, `62cd026`) both merged into `main` (58/58 tests passing); documentation updates in progress on `sarik/documentation` (`README.md` Current status table and `Project structure` `docs/` file index updated).
+- **Cycle:** Cycle 5 complete — Work Package 7 (testing and release) finished. Test evidence (PR #8), feasibility report and fictional sample PDF (PR #9), and README, `README_FIRST.md` and SHAPR updates (PRs #10 and #11) merged into `main`. Release OVA `CIS6501_Team1_EApproval.ova` exported from `main` at `7f8b445` and tested on a different machine (58/58 tests passing).
 - **Date:** 2026-12-11
 
 ## Working Features
@@ -18,9 +18,11 @@
 - **PDF & Approval Certificate (Work Package 5, PR #4):** `app/services/pdf_service.py` (ReportLab + PyMuPDF) appending a 1-page Approval Certificate to untouched original pages on workflow completion (`FINALIZED_DIR`, default `storage/finalized/`), PDF preview/download routes (`GET /api/workflows/{workflow_id}/pdf`, `GET /api/workflows/{workflow_id}/pdf/certified` with `409` until completed, `GET /api/approve/pdf?token=...`), 7 tests in `tests/test_pdf.py`, and GitHub Actions CI (`.github/workflows/tests.yml`).
 - **Browser UI (Work Package 6, PR #5):** Jinja2 pages + vanilla JS calling the existing JSON API — Coordinator Dashboard `GET /` (list, create draft with PDF upload and dynamic approver rows incl. parallel orders, "Load demo approvers", activate), Coordinator Status Page `GET /workflows/{workflow_id}` (stage-by-stage progress incl. parallel approvers, typed names, UTC timestamps, 5 s live refresh, PDF preview, certified PDF download), and Approver Confirmation Page `GET /approve?token=...` (served as HTML when `Accept: text/html`; JSON contract unchanged for API clients/tests) with Step 1 "Email me a code", Step 2 code + typed name, "Confirm approval", and friendly expired/used/replaced/not-your-turn/locked states. Raw tokens are never rendered into HTML (`Referrer-Policy: no-referrer`, `Cache-Control: no-store`). Shared code: `app/templating.py`, `app/routes/pages.py`, `app/templates/`, `app/static/`. Tests: `tests/test_pages.py`.
 - Isolated test database harness and FastAPI `client` fixture in `tests/conftest.py` running against `TEST_DATABASE_URL` (**58/58 tests passing**, including the full 5-order / 6-persona demo scenario in `tests/test_approvals.py`, security suite in `tests/test_security.py`, PDF certificate tests in `tests/test_pdf.py`, and browser UI tests in `tests/test_pages.py`).
+- **Release OVA (Work Package 7):** `CIS6501_Team1_EApproval.ova` (Open Virtualization Format 1.0 with manifest, network adapter MAC addresses stripped) exported on 2026-12-11 from the powered-off VM with `main` at `7f8b445`. Before export: demo database and `storage/` reset (`./scripts/reset.sh -y`), `README_FIRST.md` placed on the Desktop, GitHub CLI and JetBrains access revoked and logged out, Git credential helpers, keyrings and SSH keys removed, personal JetBrains licence and AI-agent settings removed, browser profile, downloads, screenshots and shell history cleared, and the Ubuntu display name and global Git identity made generic. Login `team1` / `cis6501@` (see `README_FIRST.md`). The OVA was imported and run on a different machine: `README_FIRST.md` on the Desktop, `./scripts/start.sh` (dashboard and Mailpit), and `./scripts/test.sh` (**58 passed**).
 
 ## Known Defects / Blockers
 - None currently identified.
+- Note: this documentation update was committed after the OVA export, so the repository inside the OVA ends at `7f8b445`.
 
 ## Next Bounded Task
-- **Cycle 5 / Work Package 7:** Record UAT evidence from the full 6-persona browser demo, finish updating `README.md` for the browser UI, and build the release OVA.
+- None. Cycle 5 / Work Package 7 is complete and the OVA is ready for submission. Further development options are listed under Recommendations in `docs/FEASIBILITY_REPORT.md`.

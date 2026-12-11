@@ -11,10 +11,13 @@ This is a feasibility demonstrator, not a production or legally certified e-sign
 | Feature | Status |
 |---|---|
 | `GET /health` endpoint | Working |
-| Database tables `workflows` and `approvers` (Alembic migration) | Working |
-| Coordinator creates a workflow and adds approvers | Next |
-| Magic Links, six-digit codes, typed-name approval | Planned |
-| Approval Certificate PDF | Planned |
+| Database tables `workflows`, `approvers`, and `auth_tokens` (Alembic migrations) | Working |
+| Coordinator workflow creation, sequential/parallel approver ordering, and activation (`/api/workflows*`) | Working |
+| Magic Links, six-digit email codes (Mailpit), typed-name approval confirmation, lockout, and log redaction | Working |
+| Approval Certificate PDF generation (ReportLab + PyMuPDF) and PDF preview/download routes | Working |
+| Browser UI: Coordinator Dashboard (`/`), Workflow Status (`/workflows/{workflow_id}`), and Approver Confirmation (`/approve`) | Working |
+| Local helper scripts (`scripts/start.sh`, `scripts/test.sh`, `scripts/reset.sh`) and automated test suite (58/58 `pytest` passing) | Working |
+| Full 6-persona browser UAT evidence and release OVA (Cycle 5 / WP7) | Next |
 
 ## Environment
 
@@ -170,7 +173,26 @@ To keep working code safe and avoid overwriting each other's changes, all develo
 | `tests/` | pytest tests |
 | `sample_data/` | Fictional demonstration data only |
 | `scripts/` | Start, test and reset scripts |
-| `docs/` | Architecture, test evidence and SHAPR records |
+| `docs/` | Architecture, feature specifications, test evidence, and SHAPR records (detailed below) |
+
+### Documentation (`docs/`)
+
+| File | Location | Purpose |
+|---|---|---|
+| `ARCHITECTURE.md` | `docs/ARCHITECTURE.md` | Technical Developer Guide covering the local system architecture, request flow, prescribed stack mental model, and implementation patterns. |
+| `Technical Developer Guide — Secure Sequential E-Approval Demonstrator.pdf` | `docs/Technical Developer Guide — Secure Sequential E-Approval Demonstrator.pdf` | Formatted PDF version of the Technical Developer Guide (`docs/ARCHITECTURE.md`) for offline reading and sharing. |
+| `TEST_EVIDENCE.md` | `docs/TEST_EVIDENCE.md` | Evidence log for automated test runs and manual UAT verification (populated during Cycle 5 / WP7). |
+| `CURRENT_STATE.md` | `docs/shapr/CURRENT_STATE.md` | One-page SHAPR source of truth tracking the active cycle, working features, known defects/blockers, and next bounded task. |
+| `FUNCTION_CONTRACTS.md` | `docs/shapr/FUNCTION_CONTRACTS.md` | Authoritative reference for agreed database schemas, HTTP route contracts, core service function signatures, and non-negotiable invariants. |
+| `DECISION_LOG.md` | `docs/shapr/DECISION_LOG.md` | Chronological record of material technical and scope decisions, alternatives considered, and rationale. |
+| `QUICK_CAPTURE.md` | `docs/shapr/QUICK_CAPTURE.md` | Brief log of bugs, edge cases, environment quirks, and AI mistakes caught during development along with their resolutions. |
+| `TEAM_ALLOCATION.md` | `docs/shapr/TEAM_ALLOCATION.md` | Work package accountability table listing Cycle, Lead, Reviewer/Support, Status, and commit/test/doc evidence. |
+| `CYCLE_REVIEWS.md` | `docs/shapr/CYCLE_REVIEWS.md` | End-of-cycle milestone summaries recording objectives, completed work, exact `pytest` output, lessons learned, and handoff notes. |
+| `AI_WORKING_PROMPT.md` | `docs/shapr/AI_WORKING_PROMPT.md` | Read-only reference prompt template defining the team's AI collaboration workflow and task checklist. |
+| `01_workflows_and_db.md` | `docs/specs/01_workflows_and_db.md` | Modular feature specification for workflow management and database models (referenced on demand). |
+| `02_magic_links_and_auth.md` | `docs/specs/02_magic_links_and_auth.md` | Modular feature specification for Magic Links, 6-digit verification codes, and approval authentication (referenced on demand). |
+| `03_pdf_certificate.md` | `docs/specs/03_pdf_certificate.md` | Modular feature specification for Approval Certificate PDF generation and document handling (referenced on demand). |
+| `04_ui_and_testing.md` | `docs/specs/04_ui_and_testing.md` | Modular feature specification for the browser UI and testing requirements (referenced on demand). |
 
 ## Data and privacy rules
 

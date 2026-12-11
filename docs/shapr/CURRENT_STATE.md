@@ -1,8 +1,8 @@
 # CURRENT_STATE.md — Secure Sequential E-Approval Demonstrator
 
 ## Active Cycle
-- **Cycle:** Cycle 4 complete — WP5 (PR #4, `31b0705`) and WP6 (PR #5, `62cd026`) both merged into `main` (58/58 tests passing); documentation updates in progress on `sarik/documentation`.
-- **Date:** 2026-12-08
+- **Cycle:** Cycle 4 complete — WP5 (PR #4, `31b0705`) and WP6 (PR #5, `62cd026`) both merged into `main` (58/58 tests passing); documentation updates in progress on `sarik/documentation` (`README.md` Current status table and `Project structure` `docs/` file index updated).
+- **Date:** 2026-12-11
 
 ## Working Features
 - `GET /health` endpoint returning `{"status": "ok"}`.

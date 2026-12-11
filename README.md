@@ -17,7 +17,8 @@ This is a feasibility demonstrator, not a production or legally certified e-sign
 | Approval Certificate PDF generation (ReportLab + PyMuPDF) and PDF preview/download routes | Working |
 | Browser UI: Coordinator Dashboard (`/`), Workflow Status (`/workflows/{workflow_id}`), and Approver Confirmation (`/approve`) | Working |
 | Local helper scripts (`scripts/start.sh`, `scripts/test.sh`, `scripts/reset.sh`) and automated test suite (58/58 `pytest` passing) | Working |
-| Full 6-persona browser UAT evidence and release OVA (Cycle 5 / WP7) | Next |
+| Full 6-persona browser UAT evidence (`docs/TEST_EVIDENCE.md`) | Done |
+| Release OVA `CIS6501_Team1_EApproval.ova` exported from `main` (`7f8b445`) and tested on a different machine (Cycle 5 / WP7) | Done |
 
 ## Environment
 
@@ -181,7 +182,7 @@ To keep working code safe and avoid overwriting each other's changes, all develo
 |---|---|---|
 | `ARCHITECTURE.md` | `docs/ARCHITECTURE.md` | Technical Developer Guide covering the local system architecture, request flow, prescribed stack mental model, and implementation patterns. |
 | `Technical Developer Guide — Secure Sequential E-Approval Demonstrator.pdf` | `docs/Technical Developer Guide — Secure Sequential E-Approval Demonstrator.pdf` | Formatted PDF version of the Technical Developer Guide (`docs/ARCHITECTURE.md`) for offline reading and sharing. |
-| `TEST_EVIDENCE.md` | `docs/TEST_EVIDENCE.md` | Evidence log for automated test runs and manual UAT verification (populated during Cycle 5 / WP7). |
+| `TEST_EVIDENCE.md` | `docs/TEST_EVIDENCE.md` | Evidence log for automated test runs and manual UAT verification (completed in Cycle 5 / WP7). |
 | `CURRENT_STATE.md` | `docs/shapr/CURRENT_STATE.md` | One-page SHAPR source of truth tracking the active cycle, working features, known defects/blockers, and next bounded task. |
 | `FUNCTION_CONTRACTS.md` | `docs/shapr/FUNCTION_CONTRACTS.md` | Authoritative reference for agreed database schemas, HTTP route contracts, core service function signatures, and non-negotiable invariants. |
 | `DECISION_LOG.md` | `docs/shapr/DECISION_LOG.md` | Chronological record of material technical and scope decisions, alternatives considered, and rationale. |
